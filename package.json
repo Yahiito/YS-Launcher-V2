@@ -1,7 +1,7 @@
 {
   "name": "ys-launcher-v2",
   "productName": "Y&S Launcher V2",
-  "version": "1.0.15",
+  "version": "1.0.17",
   "description": "Launcher Minecraft Y&S nouvelle generation",
   "main": "src/main/main.js",
   "author": {
@@ -25,7 +25,7 @@
   "ysLauncher": {
     "webBaseUrl": "https://lapepterie.com/Minecraft",
     "launcherBaseUrl": "https://lapepterie.com/Minecraft/YS-Launcher",
-    "discordClientId": ""
+    "discordClientId": "1573745577143836772"
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
