@@ -65,7 +65,8 @@ const els = {
   friendsFullList: document.getElementById("friends-full-list"),
   friendsSummary: document.getElementById("friends-summary"),
   friendsBadge: document.getElementById("friends-badge"),
-  appVersion: document.getElementById("app-version")
+  appVersion: document.getElementById("app-version"),
+  backToLauncher: document.getElementById("back-to-launcher")
 };
 
 const LOADER_LABELS = { forge: "Forge", fabric: "Fabric", neoforge: "NeoForge", quilt: "Quilt", none: "Vanilla", vanilla: "Vanilla" };
@@ -797,15 +798,18 @@ async function sendChatMessage(event) {
   }
 }
 
+/* Ecran de connexion ouvert avec "Changer de compte" : l'actualisation automatique ne le ferme plus. */
+let switchingAccount = false;
+
 function applyState(next, options = {}) {
   Object.assign(state, next);
   if (!state.selectedAccountId && state.accounts[0]) state.selectedAccountId = state.accounts[0].ID;
-  showMode(state.accounts.length ? "launcher" : "login");
+  showMode(state.accounts.length && !switchingAccount ? "launcher" : "login");
   renderAll(options);
 }
 
 async function refreshLauncherState(options = {}) {
-  if (refreshInProgress) return;
+  if (refreshInProgress || switchingAccount) return;
 
   const silent = options.silent ?? false;
   const previousInstance = state.selectedInstance;
@@ -907,6 +911,7 @@ function bindEvents() {
         email: document.getElementById("login-email").value,
         password: document.getElementById("login-password").value
       });
+      switchingAccount = false;
       state.accounts = result.accounts;
       state.selectedAccountId = result.account.ID;
       const next = await window.ys.getState();
@@ -931,7 +936,17 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("logout").addEventListener("click", () => showMode("login"));
+  document.getElementById("logout").addEventListener("click", () => {
+    switchingAccount = true;
+    els.backToLauncher.classList.toggle("hidden", !state.accounts.length);
+    setMessage(els.authMessage, "");
+    showMode("login");
+  });
+  els.backToLauncher.addEventListener("click", () => {
+    switchingAccount = false;
+    showMode(state.accounts.length ? "launcher" : "login");
+    refreshLauncherState({ silent: true });
+  });
 
   document.querySelectorAll(".nav").forEach((button) => {
     button.addEventListener("click", () => {
