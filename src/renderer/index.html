@@ -41,7 +41,6 @@
             <img src="assets/icon.png" alt="">
             <p class="eyebrow">Minecraft · La Papeterie</p>
             <h1>Connexion</h1>
-            <p class="message">Un seul compte pour tout La Papeterie : le meme que sur le site.</p>
           </div>
 
           <div class="tabs">
@@ -50,8 +49,8 @@
           </div>
 
           <form id="login-form" class="auth-form">
-            <label>Pseudo Minecraft
-              <input id="login-username" autocomplete="username" required>
+            <label>Email
+              <input id="login-email" type="email" autocomplete="email" required>
             </label>
             <label>Mot de passe
               <input id="login-password" type="password" autocomplete="current-password" required>
@@ -152,19 +151,47 @@
           <section id="instances-view" class="content-view hidden">
             <div class="section-head">
               <h2>Serveurs</h2>
-              <p class="message">Choisis une instance ou demande l'acces aux serveurs sur whitelist.</p>
             </div>
             <div id="instances-message" class="message"></div>
             <div id="instances-list" class="instances-list"></div>
           </section>
 
           <section id="friends-view" class="content-view hidden">
-            <div class="section-head">
-              <h2>Amis</h2>
-              <p class="message">Tes amis La Papeterie et ce qu'ils font. Ils te voient aussi : « Sur le Y&amp;S Launcher » ou « En jeu sur … ».</p>
+            <div class="section-head"><h2>Amis</h2></div>
+            <div class="friends-layout">
+              <div class="friends-col">
+                <section class="panel">
+                  <h2>Ajouter un ami</h2>
+                  <input id="friend-search" type="search" placeholder="Pseudo Minecraft" autocomplete="off">
+                  <ul id="friend-search-results" class="friends"></ul>
+                  <p id="friend-search-message" class="message"></p>
+                </section>
+                <section id="friend-requests-panel" class="panel hidden">
+                  <h2>Demandes</h2>
+                  <ul id="friend-requests" class="friends"></ul>
+                </section>
+                <section class="panel">
+                  <h2>Mes amis</h2>
+                  <ul id="friends-full-list" class="friends"></ul>
+                </section>
+              </div>
+
+              <section id="chat-panel" class="panel chat-panel">
+                <div id="chat-empty" class="chat-empty">Choisis un ami pour discuter.</div>
+                <div id="chat-box" class="chat-box hidden">
+                  <div class="chat-head">
+                    <span id="chat-head-skin"></span>
+                    <div class="friend-text"><strong id="chat-name"></strong><small id="chat-presence"></small></div>
+                  </div>
+                  <div id="chat-messages" class="chat-messages"></div>
+                  <form id="chat-form" class="chat-form">
+                    <input id="chat-input" placeholder="Ecris un message" autocomplete="off" maxlength="2000">
+                    <button class="primary" type="submit">Envoyer</button>
+                  </form>
+                  <p id="chat-message" class="message"></p>
+                </div>
+              </section>
             </div>
-            <ul id="friends-full-list" class="friends friends-grid"></ul>
-            <div><button class="secondary" data-external="/amis.php">Ajouter un ami sur le site</button></div>
           </section>
 
           <section id="admin-view" class="content-view hidden">
@@ -207,7 +234,7 @@
               </label>
               <label class="wide check-row">
                 <input id="discord-rpc" type="checkbox">
-                <span><strong>Statut Discord</strong><small id="discord-rpc-note">Affiche « Joue a Y&amp;S Launcher » dans les menus et « Joue a Cobbleverse » en jeu (Discord doit etre ouvert).</small></span>
+                <span><strong>Statut Discord</strong><small id="discord-rpc-note"></small></span>
               </label>
               <label class="wide">
                 Chemin Java personnalise
@@ -232,7 +259,6 @@
                 <div class="tiny-label">Compte actif</div>
                 <h2 id="skin-account-name">Aucun compte</h2>
                 <p id="skin-filename" class="message">Aucun skin charge</p>
-                <p class="message">Fichier PNG de 64 x 64 pixels. Ton skin est le meme sur le site et en jeu.</p>
                 <button id="upload-skin" class="primary">Changer le skin</button>
                 <p id="skin-message" class="message"></p>
               </div>

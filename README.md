@@ -44,32 +44,6 @@ Sur certaines distributions récentes, il faut installer FUSE 2 (`libfuse2` ou `
 
 Le launcher utilise le site **lapepterie.com** pour tout : la connexion, la liste des serveurs et leur configuration, les nouvelles, la whitelist, les skins et les amis. Il n'y a rien d'autre à configurer : tu te connectes avec ton compte du site et tu joues.
 
-## Développement
-
-Il faut Node.js 22 ou plus récent.
-
-```bash
-npm install
-npm start          # lance le launcher en mode développement
-npm run build      # construit l'installateur du système courant dans dist/
-```
-
-Pour construire pour un système précis : `npx electron-builder --win`, `--mac` ou `--linux`.
-
-### Structure
-
-```
-src/
-  main/main.js         Processus principal : fenêtre, connexion, lancement du jeu, présence, mises à jour
-  preload/preload.js   Pont sécurisé entre l'interface et le processus principal
-  renderer/
-    index.html         Interface
-    styles.css         Thème (le même que la section Minecraft du site)
-    renderer.js        Logique de l'interface
-    assets/            Icônes, skin par défaut, moteur 3D du skin
-.github/workflows/release.yml   Construction Windows, macOS et Linux, puis publication de la release
-```
-
 ## Licence
 
 Voir le champ `license` de `package.json`. Un projet de La Papeterie par Yahito.

@@ -15,7 +15,8 @@ const state = {
   version: "",
   friends: [],
   friendsError: null,
-  friendsLoaded: false
+  friendsLoaded: false,
+  friendRequests: 0
 };
 
 const SITE_ORIGIN_FALLBACK = "https://lapepterie.com";
@@ -128,6 +129,12 @@ function showMode(mode) {
   els.loadingView.classList.toggle("hidden", mode !== "loading");
   els.loginView.classList.toggle("hidden", mode !== "login");
   els.launcherView.classList.toggle("hidden", mode !== "launcher");
+}
+
+/* Message lisible : retire le prefixe technique d'Electron ("Error invoking remote method ..."). */
+function errorText(error, fallback = "Erreur serveur.") {
+  const text = String(error?.message || "").replace(/^Error invoking remote method '[^']*':\s*/, "").replace(/^(Error:\s*)+/, "").trim();
+  return text || fallback;
 }
 
 function setMessage(element, message, error = false) {
@@ -377,7 +384,7 @@ function renderSettings() {
   document.getElementById("discord-rpc").checked = state.settings.discordRpc !== false;
   if (state.discordAvailable === false) {
     document.getElementById("discord-rpc").disabled = true;
-    document.getElementById("discord-rpc-note").textContent = "Pas encore active dans cette version du launcher.";
+    document.getElementById("discord-rpc-note").textContent = "Indisponible";
   }
   document.getElementById("jvm-args").value = Array.isArray(state.settings.jvmArgs)
     ? state.settings.jvmArgs.join("\n")
@@ -473,7 +480,7 @@ async function renderSkinPreview() {
     els.skinViewer.appendChild(canvas);
   } catch (error) {
     els.skinViewer.innerHTML = `<div class="skin-empty">Erreur 3D</div>`;
-    setMessage(els.skinMessage, error.message || "Impossible d'afficher le skin.", true);
+    setMessage(els.skinMessage, errorText(error, "Impossible d'afficher le skin."), true);
   }
 }
 
@@ -550,22 +557,36 @@ async function refreshServerStatus() {
   els.players.textContent = String(status.players || 0);
 }
 
-/* ---------- Amis (presence envoyee au site toutes les minutes) ---------- */
+/* ---------- Amis et messages (joueurs Minecraft seulement) ---------- */
+const chat = { friendId: null, lastId: 0, timer: null, busy: false };
+let searchTimer = null;
+
 function friendRowHtml(friend, options = {}) {
   const name = friend.minecraft || friend.username;
   const activity = friend.activity || "offline";
   const sub = [friend.label || "Hors ligne"];
   if (friend.minecraft && friend.minecraft !== friend.username) sub.push(friend.username);
-  if (!friend.minecraft) sub.push("pas encore de profil Minecraft");
   const joinable = activity === "playing" && state.instances.find((instance) => friendsPlayingOn(instance).includes(friend) && canSeeInstance(instance) && isInstanceWhitelisted(instance));
   const join = joinable && joinable.name !== state.selectedInstance
-    ? `<button class="primary small" data-friend-join="${escapeHtml(joinable.name)}" title="Selectionner ${escapeHtml(joinable.name)}">Rejoindre</button>`
+    ? `<button class="primary small" data-friend-join="${escapeHtml(joinable.name)}" title="Rejoindre ${escapeHtml(joinable.name)}">Rejoindre</button>`
     : "";
-  const message = options.full ? `<button class="secondary small" data-external="/messages.php?with=${Number(friend.id)}" title="Ecrire a ${escapeHtml(friend.username)}">💬</button>` : "";
-  return `<li class="is-${escapeHtml(activity || "offline")}">
+  const unread = Number(friend.unread) || 0;
+  const message = `<button class="secondary small" data-chat-open="${Number(friend.id)}" title="Message">💬${unread ? ` <span class="unread-badge">${unread}</span>` : ""}</button>`;
+  const open = options.full && Number(friend.id) === chat.friendId ? " is-open" : "";
+  return `<li class="is-${escapeHtml(activity)}${open}">
     <span class="friend-head">${skinHeadHtml(friend.skin, name)}<i aria-hidden="true"></i></span>
     <span class="friend-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(sub.join(" · "))}</small></span>
-    ${join}${message}
+    <span class="friend-actions">${join}${message}</span>
+  </li>`;
+}
+
+function playerRowHtml(player, actions) {
+  const name = player.minecraft || player.username;
+  const sub = player.minecraft && player.minecraft !== player.username ? player.username : "";
+  return `<li>
+    <span class="friend-head">${skinHeadHtml(player.skin, name)}</span>
+    <span class="friend-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(sub)}</small></span>
+    <span class="friend-actions">${actions}</span>
   </li>`;
 }
 
@@ -574,12 +595,13 @@ function renderFriends() {
   const friends = Array.isArray(state.friends) ? state.friends : [];
   const playing = friends.filter((friend) => friend.activity === "playing").length;
   const online = friends.filter((friend) => friend.online).length;
+  const pending = friends.reduce((total, friend) => total + (Number(friend.unread) || 0), 0) + (Number(state.friendRequests) || 0);
 
-  els.friendsBadge.textContent = String(online);
-  els.friendsBadge.classList.toggle("hidden", online === 0);
+  els.friendsBadge.textContent = String(pending);
+  els.friendsBadge.classList.toggle("hidden", pending === 0);
 
   if (!state.friendsLoaded) {
-    els.friendsSummary.textContent = "Chargement de tes amis...";
+    els.friendsSummary.textContent = "Chargement...";
   } else if (state.friendsError && !friends.length) {
     els.friendsSummary.textContent = state.friendsError;
   } else if (!friends.length) {
@@ -588,20 +610,191 @@ function renderFriends() {
     els.friendsSummary.textContent = `${playing ? `${playing} en jeu` : "Personne en jeu"} · ${online} en ligne sur ${friends.length}`;
   }
 
-  const empty = `<li class="friends-empty">Ajoute tes amis sur La Papeterie pour les retrouver ici. <button class="link-button" data-external="/amis.php">Ajouter un ami</button></li>`;
+  const empty = `<li class="friends-empty">Aucun ami pour le moment. <button class="link-button" data-view-link="friends">Ajouter un ami</button></li>`;
   els.friendsList.innerHTML = friends.length
     ? friends.slice(0, 8).map((friend) => friendRowHtml(friend)).join("") + (friends.length > 8 ? `<li><button class="link-button" data-view-link="friends">Voir les ${friends.length} amis</button></li>` : "")
     : state.friendsLoaded ? empty : "";
-  els.friendsFullList.innerHTML = friends.length ? friends.map((friend) => friendRowHtml(friend, { full: true })).join("") : state.friendsLoaded ? empty : "";
+  els.friendsFullList.innerHTML = friends.length
+    ? friends.map((friend) => friendRowHtml(friend, { full: true })).join("")
+    : state.friendsLoaded ? `<li class="friends-empty">Aucun ami pour le moment.</li>` : "";
+  renderChatHead();
 }
 
 function applyFriends(data) {
+  const previousRequests = state.friendRequests;
   state.friends = Array.isArray(data?.friends) ? data.friends : [];
+  state.friendRequests = Number(data?.requests) || 0;
   state.friendsError = data?.error || null;
   state.friendsLoaded = Boolean(data?.updatedAt) || state.friendsLoaded;
   renderFriends();
   renderInstanceChips(selectedInstance());
   renderInstanceDirectory();
+  if (state.friendRequests !== previousRequests && isFriendsViewOpen()) loadFriendRequests();
+}
+
+function isFriendsViewOpen() {
+  return !document.getElementById("friends-view").classList.contains("hidden");
+}
+
+async function social(payload) {
+  return window.ys.social(payload);
+}
+
+async function loadFriendRequests() {
+  const panel = document.getElementById("friend-requests-panel");
+  const list = document.getElementById("friend-requests");
+  try {
+    const data = await social({ action: "requests" });
+    const received = (data.received || []).map((player) => playerRowHtml(player,
+      `<button class="primary small" data-friend-accept="${Number(player.id)}">Accepter</button><button class="secondary small" data-friend-decline="${Number(player.id)}">Refuser</button>`));
+    const sent = (data.sent || []).map((player) => playerRowHtml(player,
+      `<span class="chip is-wait">Envoyee</span><button class="secondary small" data-friend-decline="${Number(player.id)}" title="Annuler">✕</button>`));
+    list.innerHTML = received.concat(sent).join("");
+    panel.classList.toggle("hidden", !received.length && !sent.length);
+  } catch {
+    panel.classList.add("hidden");
+  }
+}
+
+async function searchPlayers(query) {
+  const results = document.getElementById("friend-search-results");
+  const message = document.getElementById("friend-search-message");
+  setMessage(message, "");
+  if (query.trim().length < 2) {
+    results.innerHTML = "";
+    return;
+  }
+  try {
+    const data = await social({ action: "search", query });
+    const players = data.players || [];
+    if (!players.length) {
+      results.innerHTML = "";
+      setMessage(message, "Aucun joueur trouve.");
+      return;
+    }
+    results.innerHTML = players.map((player) => {
+      const action = player.state === "friends"
+        ? `<span class="chip is-ok">Ami</span>`
+        : player.state === "sent"
+          ? `<span class="chip is-wait">Envoyee</span>`
+          : player.state === "received"
+            ? `<button class="primary small" data-friend-accept="${Number(player.id)}">Accepter</button>`
+            : `<button class="primary small" data-friend-add="${Number(player.id)}">Ajouter</button>`;
+      return playerRowHtml(player, action);
+    }).join("");
+  } catch (error) {
+    results.innerHTML = "";
+    setMessage(message, errorText(error), true);
+  }
+}
+
+async function friendAction(action, userId) {
+  const message = document.getElementById("friend-search-message");
+  try {
+    const data = await social({ action, user_id: userId });
+    if (data?.message) setMessage(message, data.message);
+    await Promise.all([loadFriendRequests(), window.ys.getFriends(true).then(applyFriends)]);
+    const query = document.getElementById("friend-search").value;
+    if (query.trim().length >= 2) searchPlayers(query);
+  } catch (error) {
+    setMessage(message, errorText(error), true);
+  }
+}
+
+/* ---------- Discussion ---------- */
+function chatFriend() {
+  return state.friends.find((friend) => Number(friend.id) === chat.friendId) || null;
+}
+
+function renderChatHead() {
+  const friend = chatFriend();
+  if (!friend) return;
+  const name = friend.minecraft || friend.username;
+  document.getElementById("chat-head-skin").innerHTML = skinHeadHtml(friend.skin, name);
+  document.getElementById("chat-name").textContent = name;
+  document.getElementById("chat-presence").textContent = friend.label || "";
+}
+
+function formatTime(seconds) {
+  const date = new Date(Number(seconds) * 1000);
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return sameDay
+    ? date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " " + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function appendMessages(messages) {
+  const box = document.getElementById("chat-messages");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  for (const message of messages) {
+    if (message.id <= chat.lastId) continue;
+    chat.lastId = message.id;
+    const bubble = document.createElement("div");
+    bubble.className = `chat-bubble${message.mine ? " mine" : ""}`;
+    bubble.textContent = message.body;
+    const time = document.createElement("small");
+    time.textContent = formatTime(message.time);
+    bubble.appendChild(time);
+    box.appendChild(bubble);
+  }
+  if (atBottom || messages.some((message) => message.mine)) box.scrollTop = box.scrollHeight;
+}
+
+async function pollChat() {
+  if (!chat.friendId || chat.busy || document.visibilityState !== "visible") return;
+  chat.busy = true;
+  const friendId = chat.friendId;
+  try {
+    const data = await social({ action: "thread", user_id: friendId, after_id: chat.lastId });
+    if (friendId === chat.friendId) appendMessages(data.messages || []);
+  } catch (error) {
+    if (friendId === chat.friendId) setMessage(document.getElementById("chat-message"), errorText(error), true);
+  } finally {
+    chat.busy = false;
+  }
+}
+
+function openChat(friendId) {
+  chat.friendId = Number(friendId);
+  chat.lastId = 0;
+  document.getElementById("chat-messages").innerHTML = "";
+  setMessage(document.getElementById("chat-message"), "");
+  document.getElementById("chat-empty").classList.add("hidden");
+  document.getElementById("chat-box").classList.remove("hidden");
+  if (!isFriendsViewOpen()) document.querySelector('.nav[data-view="friends"]')?.click();
+  const friend = chatFriend();
+  if (friend) friend.unread = 0;
+  renderFriends();
+  pollChat().then(() => {
+    const box = document.getElementById("chat-messages");
+    box.scrollTop = box.scrollHeight;
+  });
+  if (chat.timer) clearInterval(chat.timer);
+  chat.timer = setInterval(() => {
+    if (isFriendsViewOpen()) pollChat();
+  }, 4000);
+  document.getElementById("chat-input").focus();
+}
+
+async function sendChatMessage(event) {
+  event.preventDefault();
+  const input = document.getElementById("chat-input");
+  const body = input.value.trim();
+  if (!body || !chat.friendId) return;
+  input.value = "";
+  const friendId = chat.friendId;
+  try {
+    while (chat.busy) await new Promise((resolve) => setTimeout(resolve, 100));
+    chat.busy = true;
+    const data = await social({ action: "send", user_id: friendId, body, after_id: chat.lastId });
+    if (friendId === chat.friendId) appendMessages(data.messages || []);
+    setMessage(document.getElementById("chat-message"), "");
+  } catch (error) {
+    input.value = body;
+    setMessage(document.getElementById("chat-message"), errorText(error), true);
+  } finally {
+    chat.busy = false;
+  }
 }
 
 function applyState(next, options = {}) {
@@ -638,7 +831,7 @@ async function refreshLauncherState(options = {}) {
     }
   } catch (error) {
     if (!silent) {
-      els.updateStatus.textContent = error.message || "Actualisation impossible.";
+      els.updateStatus.textContent = errorText(error);
     }
   } finally {
     refreshInProgress = false;
@@ -678,7 +871,7 @@ async function boot() {
     window.ys.getFriends?.().then(applyFriends).catch(() => {});
   } catch (error) {
     showMode("login");
-    setMessage(els.authMessage, error.message || "Impossible de charger le launcher.", true);
+    setMessage(els.authMessage, errorText(error), true);
   }
 }
 
@@ -711,7 +904,7 @@ function bindEvents() {
     setMessage(els.authMessage, "Connexion...");
     try {
       const result = await window.ys.login({
-        username: document.getElementById("login-username").value,
+        email: document.getElementById("login-email").value,
         password: document.getElementById("login-password").value
       });
       state.accounts = result.accounts;
@@ -719,7 +912,7 @@ function bindEvents() {
       const next = await window.ys.getState();
       applyState(next);
     } catch (error) {
-      setMessage(els.authMessage, error.message, true);
+      setMessage(els.authMessage, errorText(error), true);
     }
   });
 
@@ -734,7 +927,7 @@ function bindEvents() {
       });
       setMessage(els.authMessage, "Compte cree. Tu peux te connecter.");
     } catch (error) {
-      setMessage(els.authMessage, error.message, true);
+      setMessage(els.authMessage, errorText(error), true);
     }
   });
 
@@ -746,7 +939,10 @@ function bindEvents() {
       document.querySelectorAll(".content-view").forEach((item) => item.classList.add("hidden"));
       button.classList.add("active");
       document.getElementById(`${button.dataset.view}-view`).classList.remove("hidden");
-      if (button.dataset.view === "friends") window.ys.getFriends?.(true).then(applyFriends).catch(() => {});
+      if (button.dataset.view === "friends") {
+        window.ys.getFriends?.(true).then(applyFriends).catch(() => {});
+        loadFriendRequests();
+      }
     });
   });
 
@@ -763,6 +959,19 @@ function bindEvents() {
       document.querySelector(`.nav[data-view="${viewLink.dataset.viewLink}"]`)?.click();
       return;
     }
+    const chatOpen = event.target.closest("[data-chat-open]");
+    if (chatOpen) {
+      openChat(chatOpen.dataset.chatOpen);
+      return;
+    }
+    for (const [attr, action] of [["friendAdd", "add"], ["friendAccept", "accept"], ["friendDecline", "decline"]]) {
+      const button = event.target.closest(`[data-${attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`);
+      if (button) {
+        button.disabled = true;
+        friendAction(action, Number(button.dataset[attr]));
+        return;
+      }
+    }
     const join = event.target.closest("[data-friend-join]");
     if (join) {
       state.selectedInstance = join.dataset.friendJoin;
@@ -774,6 +983,12 @@ function bindEvents() {
       document.querySelector('.nav[data-view="home"]')?.click();
     }
   });
+
+  document.getElementById("friend-search").addEventListener("input", (event) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchPlayers(event.target.value), 350);
+  });
+  document.getElementById("chat-form").addEventListener("submit", sendChatMessage);
 
   els.instanceSelect.addEventListener("change", async () => {
     state.selectedInstance = els.instanceSelect.value;
@@ -812,7 +1027,7 @@ function bindEvents() {
         refreshLauncherState({ silent: true, refreshSkin: false, refreshSettings: false });
       } catch (error) {
         event.target.disabled = false;
-        setMessage(els.instancesMessage, error.message || "Demande impossible.", true);
+        setMessage(els.instancesMessage, errorText(error), true);
       }
     }
   });
@@ -833,7 +1048,7 @@ function bindEvents() {
       refreshLauncherState({ silent: true, refreshSkin: false, refreshSettings: false });
     } catch (error) {
       event.target.disabled = false;
-      setMessage(els.adminMessage, error.message || "Action impossible.", true);
+      setMessage(els.adminMessage, errorText(error), true);
     }
   });
 
@@ -852,7 +1067,7 @@ function bindEvents() {
       await window.ys.selectInstance(state.selectedInstance);
       await window.ys.launch();
     } catch (error) {
-      handleLaunchEvent({ type: "error", message: error.message });
+      handleLaunchEvent({ type: "error", message: errorText(error) });
     }
   });
 
@@ -921,7 +1136,7 @@ function bindEvents() {
       applyState(next);
       setMessage(els.skinMessage, "Skin mis a jour.");
     } catch (error) {
-      setMessage(els.skinMessage, error.message, true);
+      setMessage(els.skinMessage, errorText(error), true);
     }
   });
 }

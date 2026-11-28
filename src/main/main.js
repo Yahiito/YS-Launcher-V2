@@ -165,6 +165,9 @@ function createWindow() {
   });
 }
 
+const SERVER_ERROR = "Erreur serveur.";
+const BAD_CREDENTIALS = "Identifiant incorrect.";
+
 async function fetchJson(url, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeout || 15000);
@@ -182,18 +185,22 @@ async function fetchJson(url, options = {}) {
     try {
       body = text ? JSON.parse(text) : null;
     } catch {
-      body = { error: text || "Reponse serveur invalide." };
+      body = null;
     }
-    if (!response.ok) {
-      const message = body?.message || body?.error || `Erreur HTTP ${response.status}`;
-      throw new Error(`${message} (${url})`);
+    if (!response.ok || body === null && text) {
+      // Erreur du joueur (4xx) : message court du site. Le reste : "Erreur serveur".
+      const clientError = response.status >= 400 && response.status < 500;
+      const error = new Error(clientError && body?.error ? String(body.error) : SERVER_ERROR);
+      error.status = response.ok ? 500 : response.status;
+      throw error;
     }
     return body;
   } catch (error) {
-    if (error.name === "AbortError") {
-      throw new Error(`Delai depasse (${url})`);
-    }
-    throw error;
+    if (error.status) throw error;
+    // Pas de reseau, delai depasse, reponse illisible...
+    const serverError = new Error(SERVER_ERROR);
+    serverError.status = 0;
+    throw serverError;
   } finally {
     clearTimeout(timeout);
   }
@@ -202,7 +209,7 @@ async function fetchJson(url, options = {}) {
 function getFallbackInstances(reason = null) {
   return {
     instances: [],
-    warnings: reason ? [`Instances indisponibles: ${reason}`] : []
+    warnings: reason ? ["Serveurs indisponibles pour le moment."] : []
   };
 }
 
@@ -211,8 +218,8 @@ async function loadRemoteState() {
   const newsUrl = `${launcherBaseUrl}/launcher/news-launcher/news.json`;
   const instancesUrl = `${launcherBaseUrl}/files`;
   const [config, news, instancesResult] = await Promise.all([
-    fetchJson(configUrl).catch((error) => {
-      throw new Error(`Configuration indisponible: ${error.message}`);
+    fetchJson(configUrl).catch(() => {
+      throw new Error(SERVER_ERROR);
     }),
     fetchJson(newsUrl).catch(() => []),
     fetchJson(instancesUrl).catch((error) => {
@@ -241,7 +248,7 @@ async function loadRemoteState() {
 }
 
 function normalizeAccount(data, credentials = {}) {
-  const name = data?.name || data?.username || credentials.username;
+  const name = data?.name || data?.username || credentials.email;
   const uuid = data?.uuid || data?.UUID || data?.id || data?.ID || null;
   const accessToken = data?.access_token || data?.accessToken || "offline-token";
   const clientToken = data?.client_token || data?.clientToken || uuid || accessToken || "offline-client";
@@ -249,7 +256,7 @@ function normalizeAccount(data, credentials = {}) {
   return {
     ID: Number(data?.ID || Date.now()),
     name,
-    username: credentials.username || name,
+    username: name,
     password: credentials.password || null,
     uuid,
     access_token: accessToken,
@@ -257,7 +264,7 @@ function normalizeAccount(data, credentials = {}) {
     user_properties: typeof data?.user_properties === "string"
       ? data.user_properties
       : JSON.stringify(data?.user_properties || {}),
-    email: data?.email || null,
+    email: data?.email || credentials.email || null,
     skin: data?.skin || null,
     role: data?.role || data?.Role || null,
     meta: {
@@ -531,8 +538,9 @@ async function uploadSkin(filePath) {
     method: "POST",
     body: form
   });
-  const data = await response.json();
-  if (!response.ok || data.error) throw new Error(data.error || "Upload impossible.");
+  const data = await response.json().catch(() => null);
+  if (!data) throw new Error(SERVER_ERROR);
+  if (!response.ok || data.error) throw new Error(response.status >= 500 ? SERVER_ERROR : data.error || SERVER_ERROR);
 
   account.skin = data.filename;
   saveAccount(account);
@@ -541,10 +549,11 @@ async function uploadSkin(filePath) {
 
 function accountCredentials(account) {
   if (!account) throw new Error("Aucun compte connecte.");
-  if (!account.password) throw new Error("Reconnecte-toi pour envoyer une demande whitelist.");
+  if (!account.password) throw new Error("Reconnecte-toi.");
 
+  // Les autres pages du site identifient le joueur par son pseudo Minecraft.
   return {
-    username: account.username || account.name,
+    username: account.name,
     password: account.password
   };
 }
@@ -665,6 +674,7 @@ async function sendPresence(state = presence.state, options = {}) {
     if (state !== "offline") {
       lastFriends = {
         friends: Array.isArray(data?.friends) ? data.friends : [],
+        requests: Number(data?.requests) || 0,
         updatedAt: Date.now(),
         error: null
       };
@@ -831,17 +841,23 @@ function setupIpc() {
   });
 
   ipcMain.handle("auth:login", async (_, payload) => {
-    const username = String(payload?.username || "").trim();
+    const email = String(payload?.email || "").trim();
     const password = String(payload?.password || "");
-    if (!username || !password) throw new Error("Pseudo et mot de passe requis.");
+    if (!email || !password) throw new Error("Email et mot de passe requis.");
 
-    const data = await fetchJson(`${webBaseUrl}/auth.php`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=UTF-8" },
-      body: JSON.stringify({ username, password })
-    });
-    if (data.error) throw new Error(data.error);
-    const account = saveAccount(normalizeAccount(data, { username, password }));
+    let data;
+    try {
+      data = await fetchJson(`${webBaseUrl}/auth.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify({ email, password })
+      });
+    } catch (error) {
+      if (error.status === 429) throw new Error("Trop d'essais, reessaie dans quelques minutes.");
+      throw new Error(error.status >= 400 && error.status < 500 ? BAD_CREDENTIALS : SERVER_ERROR);
+    }
+    if (!data || data.error || !data.name) throw new Error(BAD_CREDENTIALS);
+    const account = saveAccount(normalizeAccount(data, { email, password }));
     sendPresence(launchRunning ? "playing" : "launcher").catch(() => {});
     return { account, accounts: getAccounts() };
   });
@@ -850,7 +866,7 @@ function setupIpc() {
     const username = String(payload?.username || "").trim();
     const email = String(payload?.email || "").trim();
     const password = String(payload?.password || "");
-    if (!username || !email || !password) throw new Error("Tous les champs sont requis.");
+    if (!username || !email || !password) throw new Error("Remplis tous les champs.");
     const data = await fetchJson(`${webBaseUrl}/register.php`, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=UTF-8" },
@@ -894,6 +910,20 @@ function setupIpc() {
   ipcMain.handle("admin:whitelist:resolve", (_, payload) => resolveWhitelistRequest(payload?.requestId, Boolean(payload?.accept)));
 
   ipcMain.handle("friends:get", async (_, refresh) => (refresh ? sendPresence() : lastFriends));
+
+  // Amis et messages (joueurs Minecraft seulement) : recherche, demandes, discussion.
+  ipcMain.handle("social:call", async (_, payload) => {
+    const account = getSelectedAccount();
+    const data = await fetchJson(`${webBaseUrl}/launcher_social.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ ...(payload || {}), ...accountCredentials(account) })
+    });
+    if (["add", "accept", "decline", "thread", "send"].includes(payload?.action)) {
+      sendPresence().catch(() => {});
+    }
+    return data;
+  });
 
   ipcMain.handle("settings:save", async (_, settings) => {
     const saved = saveSettings(settings || {});
