@@ -1,7 +1,7 @@
 {
   "name": "ys-launcher-v2",
   "productName": "Y&S Launcher V2",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Launcher Minecraft Y&S nouvelle generation",
   "main": "src/main/main.js",
   "author": {
@@ -24,9 +24,11 @@
   },
   "ysLauncher": {
     "webBaseUrl": "https://lapepterie.com/Minecraft",
-    "launcherBaseUrl": "https://lapepterie.com/Minecraft/YS-Launcher"
+    "launcherBaseUrl": "https://lapepterie.com/Minecraft/YS-Launcher",
+    "discordClientId": ""
   },
   "dependencies": {
+    "@xhayper/discord-rpc": "^1.5.1",
     "electron-store": "^8.2.0",
     "electron-updater": "^6.6.2",
     "minecraft-java-core": "^4.2.3"
@@ -95,7 +97,8 @@
             "arm64"
           ]
         }
-      ]
+      ],
+      "artifactName": "ys-launcher-v2-${version}-mac-${arch}.${ext}"
     },
     "dmg": {
       "sign": false
@@ -103,6 +106,8 @@
     "linux": {
       "icon": "src/renderer/assets/icon.png",
       "category": "Game",
+      "executableName": "ys-launcher-v2",
+      "synopsis": "Launcher Minecraft de La Papeterie",
       "artifactName": "ys-launcher-v2-${version}-linux-${arch}.${ext}",
       "target": [
         {

@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, ipcMain, shell, dialog } = require("electron")
 const { autoUpdater } = require("electron-updater");
 const Store = require("electron-store");
 const { Launch, Status } = require("minecraft-java-core");
+const { Client: DiscordClient } = require("@xhayper/discord-rpc");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -25,6 +26,21 @@ let lastUpdateEvent = {
   message: "Recherche d'une nouvelle version...",
   time: Date.now()
 };
+const PRESENCE_INTERVAL_MS = 60000;
+let presence = { state: "launcher", instance: "" };
+let presenceTimer = null;
+let presenceQuitSent = false;
+let lastFriends = { friends: [], updatedAt: 0, error: null };
+/* Discord Rich Presence : "Joue a Y&S Launcher" dans les menus, "Joue a Cobbleverse" en jeu. */
+const discordClientId = String(pkg.ysLauncher.discordClientId || process.env.YS_DISCORD_CLIENT_ID || "").trim();
+const DISCORD_ICON_URL = `${webBaseUrl}/Images/icon.png`;
+const DISCORD_SITE_URL = `${webBaseUrl}/`;
+const launcherStartedAt = new Date();
+let discord = null;
+let discordReady = false;
+let discordRetryTimer = null;
+let discordGame = null; // { name, version, loader, background, startedAt }
+
 let lastRemoteState = {
   config: null,
   news: [],
@@ -42,6 +58,7 @@ const defaultSettings = {
   jvmArgs: [],
   downloadMulti: 5,
   closeMode: "minimize",
+  discordRpc: true,
   gameDirectoryName: "YS-Launcher"
 };
 
@@ -68,6 +85,7 @@ function normalizeSettings(settings) {
   next.height = Math.max(240, Number(next.height) || defaultSettings.height);
   next.downloadMulti = Math.min(30, Math.max(1, Number(next.downloadMulti) || defaultSettings.downloadMulti));
   next.jvmArgs = normalizeArgumentList(next.jvmArgs);
+  next.discordRpc = next.discordRpc !== false;
   return next;
 }
 
@@ -438,8 +456,20 @@ async function launchGame() {
     sendGame("speed", "Telechargement en cours...", { speed });
   });
 
+  let playingAnnounced = false;
   launch.on("data", (line) => {
     sendGame("data", "Demarrage de Minecraft...", { line: String(line || "") });
+    if (!playingAnnounced) {
+      playingAnnounced = true;
+      setDiscordGame({
+        name: instance.status?.nameServer || instance.name,
+        version: options.version === "latest_release" ? "" : options.version,
+        loader: loaderLabel(options.loader?.type),
+        background: instance.background || instance.background_image || "",
+        startedAt: new Date()
+      });
+      sendPresence("playing", { instance: instance.status?.nameServer || instance.name }).catch(() => {});
+    }
     if (settings.closeMode === "minimize" && mainWindow && !mainWindow.isMinimized()) {
       mainWindow.minimize();
     } else if (settings.closeMode === "hide-until-game-close" && mainWindow && mainWindow.isVisible()) {
@@ -449,6 +479,8 @@ async function launchGame() {
 
   launch.on("close", () => {
     launchRunning = false;
+    setDiscordGame(null);
+    sendPresence("launcher").catch(() => {});
     sendGame("close", "Minecraft est ferme.");
     if ((settings.closeMode === "minimize" || settings.closeMode === "hide-until-game-close") && mainWindow) {
       mainWindow.restore();
@@ -459,6 +491,8 @@ async function launchGame() {
 
   launch.on("error", (error) => {
     launchRunning = false;
+    if (playingAnnounced) sendPresence("launcher").catch(() => {});
+    setDiscordGame(null);
     const message = error?.error?.message || error?.error || error?.message || "Erreur inconnue.";
     sendGame("error", message);
     if ((settings.closeMode === "minimize" || settings.closeMode === "hide-until-game-close") && mainWindow) {
@@ -603,6 +637,149 @@ async function resolveWhitelistRequest(requestId, accept) {
   return data;
 }
 
+/*
+ * Presence sur La Papeterie : le launcher dit au site qu'il est ouvert ("Sur le Y&S Launcher")
+ * ou que le joueur est en jeu sur une instance ("En jeu sur X"). Le site renvoie la liste des amis
+ * et ce qu'ils font, affichee dans le launcher.
+ */
+async function sendPresence(state = presence.state, options = {}) {
+  const account = getSelectedAccount();
+  presence = { state, instance: state === "playing" ? String(options.instance ?? presence.instance ?? "") : "" };
+  if (!account?.password) {
+    lastFriends = { friends: [], updatedAt: Date.now(), error: account ? "Reconnecte-toi pour voir tes amis." : null };
+    send("friends:update", lastFriends);
+    return lastFriends;
+  }
+
+  try {
+    const data = await fetchJson(`${webBaseUrl}/presence.php`, {
+      method: "POST",
+      timeout: options.timeout || 10000,
+      headers: { "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({
+        state,
+        instance: presence.instance,
+        ...accountCredentials(account)
+      })
+    });
+    if (state !== "offline") {
+      lastFriends = {
+        friends: Array.isArray(data?.friends) ? data.friends : [],
+        updatedAt: Date.now(),
+        error: null
+      };
+    }
+  } catch (error) {
+    if (state !== "offline") {
+      lastFriends = { ...lastFriends, updatedAt: Date.now(), error: "Amis indisponibles pour le moment." };
+    }
+  }
+  if (state !== "offline") send("friends:update", lastFriends);
+  return lastFriends;
+}
+
+function startPresence() {
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = setInterval(() => {
+    sendPresence().catch(() => {});
+  }, PRESENCE_INTERVAL_MS);
+  sendPresence("launcher").catch(() => {});
+}
+
+function loaderLabel(type) {
+  const labels = { forge: "Forge", fabric: "Fabric", neoforge: "NeoForge", quilt: "Quilt", none: "Vanilla" };
+  return labels[type] || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "Vanilla");
+}
+
+function discordActivity() {
+  const buttons = [{ label: "Jouer sur La Papeterie", url: DISCORD_SITE_URL }];
+  if (discordGame) {
+    const background = /^https:\/\//i.test(discordGame.background || "") ? discordGame.background : DISCORD_ICON_URL;
+    return {
+      type: 0,
+      details: discordGame.name,
+      state: [`Minecraft ${discordGame.version || ""}`.trim(), discordGame.loader].filter(Boolean).join(" · "),
+      statusDisplayType: 2, // la liste des membres affiche "Joue a <instance>"
+      startTimestamp: discordGame.startedAt,
+      largeImageKey: background,
+      largeImageText: discordGame.name,
+      smallImageKey: DISCORD_ICON_URL,
+      smallImageText: "Y&S Launcher · La Papeterie",
+      buttons
+    };
+  }
+  return {
+    type: 0,
+    details: "Dans les menus",
+    state: "Choisit son serveur",
+    startTimestamp: launcherStartedAt,
+    largeImageKey: DISCORD_ICON_URL,
+    largeImageText: "Y&S Launcher · La Papeterie",
+    buttons
+  };
+}
+
+async function updateDiscord() {
+  if (!discord || !discordReady) return;
+  try {
+    if (!getSettings().discordRpc) {
+      await discord.user?.clearActivity();
+      return;
+    }
+    await discord.user?.setActivity(discordActivity());
+  } catch {
+    // Discord ferme entre-temps : on reessaiera a la reconnexion.
+  }
+}
+
+function scheduleDiscordRetry() {
+  if (discordRetryTimer || !discordClientId) return;
+  discordRetryTimer = setTimeout(() => {
+    discordRetryTimer = null;
+    startDiscord();
+  }, 30000);
+}
+
+/* Se connecte a l'application Discord ouverte sur l'ordinateur (reessaie toutes les 30 s si Discord est ferme). */
+async function startDiscord() {
+  if (!discordClientId || !getSettings().discordRpc || discord) return;
+  const client = new DiscordClient({ clientId: discordClientId });
+  discord = client;
+  client.on("ready", () => {
+    discordReady = true;
+    updateDiscord();
+  });
+  client.on("disconnected", () => {
+    discordReady = false;
+    discord = null;
+    scheduleDiscordRetry();
+  });
+  try {
+    await client.login();
+  } catch {
+    discordReady = false;
+    discord = null;
+    client.destroy().catch(() => {});
+    scheduleDiscordRetry();
+  }
+}
+
+async function stopDiscord() {
+  if (discordRetryTimer) clearTimeout(discordRetryTimer);
+  discordRetryTimer = null;
+  const client = discord;
+  discord = null;
+  discordReady = false;
+  if (!client) return;
+  await client.user?.clearActivity().catch(() => {});
+  await client.destroy().catch(() => {});
+}
+
+function setDiscordGame(game) {
+  discordGame = game;
+  updateDiscord();
+}
+
 function setupIpc() {
   ipcMain.handle("app:ready", async () => {
     await startupUpdatePromise;
@@ -626,6 +803,8 @@ function setupIpc() {
       systemMemoryMaxGb: getSystemMemoryMaxGb(),
       webBaseUrl,
       launcherBaseUrl,
+      version: app.getVersion(),
+      discordAvailable: Boolean(discordClientId),
       isDev
     };
   });
@@ -663,6 +842,7 @@ function setupIpc() {
     });
     if (data.error) throw new Error(data.error);
     const account = saveAccount(normalizeAccount(data, { username, password }));
+    sendPresence(launchRunning ? "playing" : "launcher").catch(() => {});
     return { account, accounts: getAccounts() };
   });
 
@@ -680,13 +860,18 @@ function setupIpc() {
     return data;
   });
 
-  ipcMain.handle("auth:logout", () => {
+  ipcMain.handle("auth:logout", async () => {
+    await sendPresence("offline", { timeout: 4000 }).catch(() => {});
     store.delete("selectedAccountId");
     return { accounts: getAccounts() };
   });
 
-  ipcMain.handle("accounts:select", (_, id) => {
+  ipcMain.handle("accounts:select", async (_, id) => {
+    if (store.get("selectedAccountId") !== Number(id)) {
+      await sendPresence("offline", { timeout: 4000 }).catch(() => {});
+    }
     store.set("selectedAccountId", Number(id));
+    sendPresence(launchRunning ? "playing" : "launcher").catch(() => {});
     return { selectedAccountId: Number(id) };
   });
 
@@ -708,7 +893,18 @@ function setupIpc() {
   ipcMain.handle("whitelist:request", (_, name) => requestWhitelistAccess(name));
   ipcMain.handle("admin:whitelist:resolve", (_, payload) => resolveWhitelistRequest(payload?.requestId, Boolean(payload?.accept)));
 
-  ipcMain.handle("settings:save", (_, settings) => saveSettings(settings || {}));
+  ipcMain.handle("friends:get", async (_, refresh) => (refresh ? sendPresence() : lastFriends));
+
+  ipcMain.handle("settings:save", async (_, settings) => {
+    const saved = saveSettings(settings || {});
+    if (saved.discordRpc) {
+      if (discord) updateDiscord();
+      else startDiscord();
+    } else {
+      await stopDiscord();
+    }
+    return saved;
+  });
   ipcMain.handle("update:latest", () => lastUpdateEvent);
 
   ipcMain.handle("server:status", async (_, status) => {
@@ -765,6 +961,7 @@ function setupUpdater() {
   autoUpdater.on("download-progress", (progress) => sendUpdate("progress", "Telechargement de la mise a jour...", { progress }));
   autoUpdater.on("update-downloaded", (info) => {
     sendUpdate("downloaded", "Mise a jour prete. Installation...", { info });
+    presenceQuitSent = true; // installation : on ne retarde pas la fermeture
     setTimeout(() => autoUpdater.quitAndInstall(false, true), 1500);
   });
   autoUpdater.on("error", (error) => {
@@ -798,6 +995,23 @@ if (!app.requestSingleInstanceLock()) {
     setupIpc();
     setupUpdater();
     createWindow();
+    startupUpdatePromise.then(() => {
+      startPresence();
+      startDiscord();
+    });
+  });
+
+  // En quittant : hors ligne tout de suite sur le site (au plus 3 secondes d'attente).
+  app.on("before-quit", (event) => {
+    if (presenceQuitSent) return;
+    presenceQuitSent = true;
+    if (presenceTimer) clearInterval(presenceTimer);
+    stopDiscord();
+    if (!getSelectedAccount()?.password) return;
+    event.preventDefault();
+    sendPresence("offline", { timeout: 3000 })
+      .catch(() => {})
+      .finally(() => app.quit());
   });
 }
 

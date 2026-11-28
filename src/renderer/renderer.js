@@ -11,8 +11,14 @@ const state = {
   adminWhitelistRequests: [],
   systemMemoryMaxGb: 4,
   webBaseUrl: "",
-  launcherBaseUrl: ""
+  launcherBaseUrl: "",
+  version: "",
+  friends: [],
+  friendsError: null,
+  friendsLoaded: false
 };
+
+const SITE_ORIGIN_FALLBACK = "https://lapepterie.com";
 
 const AUTO_REFRESH_INTERVAL_MS = 15000;
 
@@ -51,8 +57,17 @@ const els = {
   skinViewer: document.getElementById("skin-viewer"),
   skinAccountName: document.getElementById("skin-account-name"),
   skinFilename: document.getElementById("skin-filename"),
-  skinMessage: document.getElementById("skin-message")
+  skinMessage: document.getElementById("skin-message"),
+  serverState: document.getElementById("server-state"),
+  instanceChips: document.getElementById("instance-chips"),
+  friendsList: document.getElementById("friends-list"),
+  friendsFullList: document.getElementById("friends-full-list"),
+  friendsSummary: document.getElementById("friends-summary"),
+  friendsBadge: document.getElementById("friends-badge"),
+  appVersion: document.getElementById("app-version")
 };
+
+const LOADER_LABELS = { forge: "Forge", fabric: "Fabric", neoforge: "NeoForge", quilt: "Quilt", none: "Vanilla", vanilla: "Vanilla" };
 
 let skinViewerInstance = null;
 let skinRenderRequest = 0;
@@ -130,22 +145,38 @@ function clampMemoryValue(value, fallback = 1) {
   return Math.min(memoryLimitGb(), Math.max(1, safeValue));
 }
 
+function cssUrl(url) {
+  return String(url || "").replace(/["'()\\\s]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+}
+
+/* Tete du skin (visage + chapeau) comme sur le site. */
+function skinHeadHtml(skinUrl, name, size = "sm") {
+  const style = skinUrl ? ` style="--skin: url('${cssUrl(skinUrl)}')"` : "";
+  return `<span class="mc-head mc-head-${size}${skinUrl ? "" : " is-default"}"${style} role="img" aria-label="Skin de ${escapeHtml(name)}"><span></span></span>`;
+}
+
+function siteUrl(path) {
+  let origin = SITE_ORIGIN_FALLBACK;
+  try {
+    if (state.webBaseUrl) origin = new URL(state.webBaseUrl).origin;
+  } catch {
+    origin = SITE_ORIGIN_FALLBACK;
+  }
+  return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 function renderProfile() {
   const account = selectedAccount();
   if (!account) {
     els.profileName.textContent = "Aucun compte";
-    els.profileHead.style.backgroundImage = "";
-    els.profileHead.style.backgroundSize = "";
-    els.profileHead.style.backgroundPosition = "";
-    els.profileHead.style.backgroundRepeat = "";
+    els.profileHead.style.removeProperty("--skin");
+    els.profileHead.classList.add("is-default");
     return;
   }
   els.profileName.textContent = account.name;
-  const skinUrl = skinUrlFor(account);
-  els.profileHead.style.backgroundImage = `url("${skinUrl}"), url("${skinUrl}"), url("assets/icon.png")`;
-  els.profileHead.style.backgroundSize = "800% 800%, 800% 800%, cover";
-  els.profileHead.style.backgroundPosition = "-260px -52px, -52px -52px, center";
-  els.profileHead.style.backgroundRepeat = "no-repeat";
+  els.profileHead.style.setProperty("--skin", `url('${cssUrl(skinUrlFor(account))}')`);
+  els.profileHead.classList.remove("is-default");
+  if (els.appVersion) els.appVersion.textContent = state.version ? `Version ${state.version}` : "";
 }
 
 function skinUrlFor(account) {
@@ -186,18 +217,33 @@ function renderInstances() {
   applyInstanceBackground();
 }
 
+function instanceVersion(instance) {
+  return instance?.loadder?.minecraft_version || instance?.loader?.minecraft_version || "";
+}
+
+function instanceLoader(instance) {
+  const type = String(instance?.loadder?.loadder_type || instance?.loader?.loader_type || "none").toLowerCase();
+  return LOADER_LABELS[type] || type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+/* Amis en jeu sur cette instance (le site envoie le nom affiche de l'instance). */
+function friendsPlayingOn(instance) {
+  const names = [instance?.name, instance?.status?.nameServer].filter(Boolean).map((name) => String(name).toLowerCase());
+  return state.friends.filter((friend) => friend.activity === "playing" && names.includes(String(friend.detail || "").toLowerCase()));
+}
+
 function renderInstanceDirectory() {
   const account = selectedAccount();
   els.instancesList.innerHTML = "";
 
   if (!state.instances.length) {
-    els.instancesList.innerHTML = `<div class="instance-directory-card">Aucune instance disponible.</div>`;
+    els.instancesList.innerHTML = `<div class="empty-card">Aucune instance disponible.</div>`;
     return;
   }
 
   const visibleInstances = state.instances.filter((instance) => canSeeInstance(instance, account));
   if (!visibleInstances.length) {
-    els.instancesList.innerHTML = `<div class="instance-directory-card">Aucune instance disponible pour ton compte.</div>`;
+    els.instancesList.innerHTML = `<div class="empty-card">Aucune instance disponible pour ton compte.</div>`;
     return;
   }
 
@@ -207,40 +253,38 @@ function renderInstanceDirectory() {
     const pending = locked && !allowed && isWhitelistRequestPending(instance);
     const selected = instance.name === state.selectedInstance;
     const background = backgroundUrlFor(instance);
-    const version = instance.loadder?.minecraft_version || instance.loader?.minecraft_version || "Version inconnue";
-    const loader = instance.loadder?.loadder_type || instance.loader?.loader_type || "none";
-    const statusName = instance.status?.nameServer || instance.name;
+    const version = instanceVersion(instance);
+    const playing = friendsPlayingOn(instance);
     const card = document.createElement("article");
     card.className = `instance-directory-card${selected ? " selected" : ""}`;
     if (background) {
       card.style.setProperty("--card-background-image", `url("${String(background).replaceAll("\\", "\\\\").replaceAll('"', '\\"')}")`);
     }
 
-    let action = "";
+    let foot = "";
     if (allowed) {
-      action = `<button class="secondary" data-instance-select="${escapeHtml(instance.name)}">${selected ? "Selectionnee" : "Selectionner"}</button>`;
+      foot = `<p>${selected ? "Instance selectionnee" : locked ? "✔ Tu as acces" : "Ouverte a tous"}</p>
+        <button class="${selected ? "secondary" : "primary"} small" data-instance-select="${escapeHtml(instance.name)}">${selected ? "Selectionnee" : "Selectionner"}</button>`;
     } else if (pending) {
-      action = `<button class="secondary" disabled>Demande envoyee</button>`;
+      foot = `<span class="chip is-wait">⏳ Demande envoyee</span><p>Un admin va la valider.</p>`;
     } else {
-      action = `<button class="primary" data-instance-request="${escapeHtml(instance.name)}">Demander a rejoindre</button>`;
+      foot = `<p>Acces sur demande.</p><button class="primary small" data-instance-request="${escapeHtml(instance.name)}">Demander l'acces</button>`;
     }
 
     card.innerHTML = `
-      <div class="instance-directory-bg"></div>
-      <div class="instance-directory-content">
-        <div class="instance-directory-top">
-          <span class="instance-badge ${locked ? "locked" : "open"}">${locked ? "Whitelist" : "Ouverte"}</span>
-          <span class="instance-badge">${escapeHtml(version)}</span>
-        </div>
-        <div>
-          <h2>${escapeHtml(instance.name)}</h2>
-          <p>${escapeHtml(statusName)} · ${escapeHtml(loader)}</p>
-        </div>
-        <div class="instance-directory-footer">
-          <span class="message">${allowed ? "Acces disponible" : pending ? "En attente admin" : "Acces a demander"}</span>
-          ${action}
-        </div>
+      <div class="instance-banner">
+        <h3>${escapeHtml(instance.status?.nameServer || instance.name)}</h3>
+        ${locked ? `<span class="chip is-lock">🔒 Whitelist</span>` : `<span class="chip is-ok">🔓 Ouvert a tous</span>`}
       </div>
+      <div class="instance-body">
+        <div class="chips">
+          ${version ? `<span class="chip">Minecraft ${escapeHtml(version)}</span>` : ""}
+          <span class="chip">${escapeHtml(instanceLoader(instance))}</span>
+          ${instance.visible === false || instance.showWhitelist === false ? `<span class="chip is-wait">Masque</span>` : ""}
+        </div>
+        ${playing.length ? `<p class="instance-friends">🟢 ${playing.map((friend) => escapeHtml(friend.minecraft || friend.username)).join(", ")} ${playing.length > 1 ? "jouent" : "joue"} ici</p>` : ""}
+      </div>
+      <div class="instance-foot">${foot}</div>
     `;
     els.instancesList.appendChild(card);
   }
@@ -263,12 +307,12 @@ function renderAdminRequests() {
   els.adminRequestsList.innerHTML = "";
 
   if (!isAdminAccount()) {
-    els.adminRequestsList.innerHTML = `<div class="admin-request-card">Reserve aux admins.</div>`;
+    els.adminRequestsList.innerHTML = `<div class="empty-card">Reserve aux admins.</div>`;
     return;
   }
 
   if (!state.adminWhitelistRequests.length) {
-    els.adminRequestsList.innerHTML = `<div class="admin-request-card">Aucune demande en attente.</div>`;
+    els.adminRequestsList.innerHTML = `<div class="empty-card">Aucune demande en attente.</div>`;
     return;
   }
 
@@ -280,7 +324,7 @@ function renderAdminRequests() {
     card.className = "admin-request-card";
     card.innerHTML = `
       <div class="admin-request-player">
-        <div class="admin-request-head" style="--skin-url: url('${escapeHtml(skinUrl)}')"></div>
+        ${skinHeadHtml(skinUrl, playerName, "lg")}
         <div>
           <strong>${escapeHtml(playerName)}</strong>
           <p>${escapeHtml(playerName)} veut rejoindre l'instance ${escapeHtml(serverName)}</p>
@@ -298,17 +342,17 @@ function renderAdminRequests() {
 function renderNews() {
   els.newsList.innerHTML = "";
   if (!state.news.length) {
-    els.newsList.innerHTML = `<div class="news-item">Aucune actualite disponible.</div>`;
+    els.newsList.innerHTML = `<p class="message">Pas de nouvelle pour le moment.</p>`;
     return;
   }
 
   for (const item of state.news) {
     const block = document.createElement("article");
     block.className = "news-item";
+    const meta = [item.publish_date, item.author].filter(Boolean).map(String).join(" · ");
     block.innerHTML = `
-      <h3>${escapeHtml(item.title || "Actualite")}</h3>
-      <div>${item.content || ""}</div>
-      <p class="message">Par ${escapeHtml(item.author || "Y&S")} - ${escapeHtml(String(item.publish_date || ""))}</p>
+      <div class="news-head"><strong>${escapeHtml(item.title || "Nouvelle")}</strong><small>${escapeHtml(meta)}</small></div>
+      <div class="news-content">${item.content || ""}</div>
     `;
     els.newsList.appendChild(block);
   }
@@ -330,6 +374,11 @@ function renderSettings() {
   document.getElementById("download-multi").value = state.settings.downloadMulti ?? 5;
   document.getElementById("close-mode").value = state.settings.closeMode ?? "minimize";
   document.getElementById("java-path").value = state.settings.javaPath ?? "";
+  document.getElementById("discord-rpc").checked = state.settings.discordRpc !== false;
+  if (state.discordAvailable === false) {
+    document.getElementById("discord-rpc").disabled = true;
+    document.getElementById("discord-rpc-note").textContent = "Pas encore active dans cette version du launcher.";
+  }
   document.getElementById("jvm-args").value = Array.isArray(state.settings.jvmArgs)
     ? state.settings.jvmArgs.join("\n")
     : state.settings.jvmArgs ?? "";
@@ -339,15 +388,19 @@ function renderAccounts() {
   els.accountsList.innerHTML = "";
   for (const account of state.accounts) {
     const row = document.createElement("div");
-    row.className = "account-row";
+    const active = account.ID === selectedAccount()?.ID;
+    row.className = `account-row${active ? " is-active" : ""}`;
     row.innerHTML = `
-      <div>
-        <strong>${escapeHtml(account.name)}</strong>
-        <div class="message">${escapeHtml(account.uuid || "UUID indisponible")}</div>
+      <div class="account-main">
+        ${skinHeadHtml(skinUrlFor(account), account.name)}
+        <div>
+          <strong>${escapeHtml(account.name)}</strong>
+          <div class="message">${active ? "Compte utilise" : escapeHtml(account.email || "Compte La Papeterie")}</div>
+        </div>
       </div>
-      <div>
-        <button class="secondary" data-account-select="${account.ID}">Utiliser</button>
-        <button class="secondary" data-account-delete="${account.ID}">Supprimer</button>
+      <div class="row-actions">
+        ${active ? "" : `<button class="primary small" data-account-select="${account.ID}">Utiliser</button>`}
+        <button class="secondary small" data-account-delete="${account.ID}">Supprimer</button>
       </div>
     `;
     els.accountsList.appendChild(row);
@@ -446,6 +499,7 @@ function renderAll(options = {}) {
   renderNews();
   if (refreshSettings) renderSettings();
   renderAccounts();
+  renderFriends();
   if (refreshSkin) renderSkinPreview();
   refreshServerStatus();
 }
@@ -456,22 +510,98 @@ function renderWarnings() {
   els.warningBox.textContent = warnings.join(" | ");
 }
 
+function setServerState(stateName, text) {
+  els.serverState.classList.remove("is-loading", "is-online", "is-offline");
+  if (stateName) els.serverState.classList.add(stateName);
+  els.serverStatus.textContent = text;
+}
+
+function renderInstanceChips(instance) {
+  if (!instance) {
+    els.instanceChips.innerHTML = "";
+    return;
+  }
+  const version = instanceVersion(instance);
+  const playing = friendsPlayingOn(instance);
+  els.instanceChips.innerHTML = [
+    version ? `<span class="chip">Minecraft ${escapeHtml(version)}</span>` : "",
+    `<span class="chip">${escapeHtml(instanceLoader(instance))}</span>`,
+    instance.whitelistActive ? `<span class="chip is-ok">✔ Tu as acces</span>` : `<span class="chip is-ok">🔓 Ouvert a tous</span>`,
+    playing.length ? `<span class="chip is-ok">👥 ${playing.length} ami${playing.length > 1 ? "s" : ""} en jeu</span>` : ""
+  ].join("");
+}
+
 async function refreshServerStatus() {
   const requestId = ++serverStatusRequest;
   const instance = selectedInstance();
+  renderInstanceChips(instance);
   if (!instance?.status) {
-    els.serverName.textContent = "Choisissez une instance";
-    els.serverStatus.textContent = state.instances.length ? "Aucune instance accessible" : "Aucune instance disponible";
+    els.serverName.textContent = instance?.name || "Choisis une instance";
+    setServerState("", instance ? "Statut non configure" : state.instances.length ? "Aucune instance accessible" : "Aucune instance disponible");
     els.players.textContent = "0";
     return;
   }
 
   els.serverName.textContent = instance.status.nameServer || instance.name;
-  els.serverStatus.textContent = "Verification...";
+  setServerState("is-loading", "Verification du statut...");
   const status = await window.ys.getServerStatus(instance.status).catch(() => ({ online: false }));
   if (requestId !== serverStatusRequest || selectedInstance()?.name !== instance.name) return;
-  els.serverStatus.textContent = status.online ? `En ligne - ${status.ms} ms` : "Ferme";
+  setServerState(status.online ? "is-online" : "is-offline", status.online ? `En ligne · ${status.ms} ms` : "Hors ligne");
   els.players.textContent = String(status.players || 0);
+}
+
+/* ---------- Amis (presence envoyee au site toutes les minutes) ---------- */
+function friendRowHtml(friend, options = {}) {
+  const name = friend.minecraft || friend.username;
+  const activity = friend.activity || "offline";
+  const sub = [friend.label || "Hors ligne"];
+  if (friend.minecraft && friend.minecraft !== friend.username) sub.push(friend.username);
+  if (!friend.minecraft) sub.push("pas encore de profil Minecraft");
+  const joinable = activity === "playing" && state.instances.find((instance) => friendsPlayingOn(instance).includes(friend) && canSeeInstance(instance) && isInstanceWhitelisted(instance));
+  const join = joinable && joinable.name !== state.selectedInstance
+    ? `<button class="primary small" data-friend-join="${escapeHtml(joinable.name)}" title="Selectionner ${escapeHtml(joinable.name)}">Rejoindre</button>`
+    : "";
+  const message = options.full ? `<button class="secondary small" data-external="/messages.php?with=${Number(friend.id)}" title="Ecrire a ${escapeHtml(friend.username)}">💬</button>` : "";
+  return `<li class="is-${escapeHtml(activity || "offline")}">
+    <span class="friend-head">${skinHeadHtml(friend.skin, name)}<i aria-hidden="true"></i></span>
+    <span class="friend-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(sub.join(" · "))}</small></span>
+    ${join}${message}
+  </li>`;
+}
+
+function renderFriends() {
+  if (!els.friendsList) return;
+  const friends = Array.isArray(state.friends) ? state.friends : [];
+  const playing = friends.filter((friend) => friend.activity === "playing").length;
+  const online = friends.filter((friend) => friend.online).length;
+
+  els.friendsBadge.textContent = String(online);
+  els.friendsBadge.classList.toggle("hidden", online === 0);
+
+  if (!state.friendsLoaded) {
+    els.friendsSummary.textContent = "Chargement de tes amis...";
+  } else if (state.friendsError && !friends.length) {
+    els.friendsSummary.textContent = state.friendsError;
+  } else if (!friends.length) {
+    els.friendsSummary.textContent = "";
+  } else {
+    els.friendsSummary.textContent = `${playing ? `${playing} en jeu` : "Personne en jeu"} · ${online} en ligne sur ${friends.length}`;
+  }
+
+  const empty = `<li class="friends-empty">Ajoute tes amis sur La Papeterie pour les retrouver ici. <button class="link-button" data-external="/amis.php">Ajouter un ami</button></li>`;
+  els.friendsList.innerHTML = friends.length
+    ? friends.slice(0, 8).map((friend) => friendRowHtml(friend)).join("") + (friends.length > 8 ? `<li><button class="link-button" data-view-link="friends">Voir les ${friends.length} amis</button></li>` : "")
+    : state.friendsLoaded ? empty : "";
+  els.friendsFullList.innerHTML = friends.length ? friends.map((friend) => friendRowHtml(friend, { full: true })).join("") : state.friendsLoaded ? empty : "";
+}
+
+function applyFriends(data) {
+  state.friends = Array.isArray(data?.friends) ? data.friends : [];
+  state.friendsError = data?.error || null;
+  state.friendsLoaded = Boolean(data?.updatedAt) || state.friendsLoaded;
+  renderFriends();
+  renderInstanceChips(selectedInstance());
+  renderInstanceDirectory();
 }
 
 function applyState(next, options = {}) {
@@ -537,6 +667,7 @@ async function boot() {
   bindEvents();
   window.ys.onLaunchEvent(handleLaunchEvent);
   window.ys.onUpdateEvent(handleUpdateEvent);
+  window.ys.onFriendsUpdate?.(applyFriends);
   window.ys.getLatestUpdateEvent?.().then((event) => {
     if (event) handleUpdateEvent(event);
   }).catch(() => {});
@@ -544,6 +675,7 @@ async function boot() {
     const initial = await window.ys.appReady();
     applyState(initial);
     startAutoRefresh();
+    window.ys.getFriends?.().then(applyFriends).catch(() => {});
   } catch (error) {
     showMode("login");
     setMessage(els.authMessage, error.message || "Impossible de charger le launcher.", true);
@@ -614,13 +746,40 @@ function bindEvents() {
       document.querySelectorAll(".content-view").forEach((item) => item.classList.add("hidden"));
       button.classList.add("active");
       document.getElementById(`${button.dataset.view}-view`).classList.remove("hidden");
+      if (button.dataset.view === "friends") window.ys.getFriends?.(true).then(applyFriends).catch(() => {});
     });
+  });
+
+  // Liens vers le site, boutons "Rejoindre" un ami et liens internes.
+  document.addEventListener("click", async (event) => {
+    const external = event.target.closest("[data-external]");
+    if (external) {
+      event.preventDefault();
+      window.ys.openExternal(siteUrl(external.dataset.external));
+      return;
+    }
+    const viewLink = event.target.closest("[data-view-link]");
+    if (viewLink) {
+      document.querySelector(`.nav[data-view="${viewLink.dataset.viewLink}"]`)?.click();
+      return;
+    }
+    const join = event.target.closest("[data-friend-join]");
+    if (join) {
+      state.selectedInstance = join.dataset.friendJoin;
+      await window.ys.selectInstance(state.selectedInstance);
+      renderInstances();
+      renderInstanceDirectory();
+      renderFriends();
+      refreshServerStatus();
+      document.querySelector('.nav[data-view="home"]')?.click();
+    }
   });
 
   els.instanceSelect.addEventListener("change", async () => {
     state.selectedInstance = els.instanceSelect.value;
     await window.ys.selectInstance(state.selectedInstance);
     renderInstanceDirectory();
+    renderFriends();
     applyInstanceBackground();
     refreshServerStatus();
   });
@@ -725,6 +884,7 @@ function bindEvents() {
       downloadMulti: Number(document.getElementById("download-multi").value),
       closeMode: document.getElementById("close-mode").value,
       javaPath: document.getElementById("java-path").value.trim() || null,
+      discordRpc: document.getElementById("discord-rpc").checked,
       jvmArgs: document.getElementById("jvm-args").value
     };
     state.settings = await window.ys.saveSettings(settings);

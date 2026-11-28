@@ -12,12 +12,13 @@
     <header class="titlebar">
       <div class="brand">
         <img src="assets/icon.png" alt="">
-        <span>Y&S Launcher V2</span>
+        <span>Y&amp;S Launcher</span>
+        <small>Minecraft · La Papeterie</small>
       </div>
       <div class="window-actions">
-        <button id="minimize" title="Reduire">-</button>
-        <button id="maximize" title="Agrandir">□</button>
-        <button id="close" title="Fermer">x</button>
+        <button id="minimize" title="Reduire" aria-label="Reduire">&#8211;</button>
+        <button id="maximize" title="Agrandir" aria-label="Agrandir">&#9633;</button>
+        <button id="close" title="Fermer" aria-label="Fermer">&#10005;</button>
       </div>
     </header>
 
@@ -26,6 +27,7 @@
         <div class="startup-card">
           <img src="assets/icon.png" alt="">
           <div class="loader"></div>
+          <p class="eyebrow">Y&amp;S Launcher</p>
           <h1>Verification des mises a jour</h1>
           <p id="startup-status" class="message">Recherche d'une nouvelle version...</p>
           <progress id="startup-progress" class="hidden" max="100" value="0"></progress>
@@ -37,7 +39,9 @@
         <div class="auth-panel">
           <div class="auth-header">
             <img src="assets/icon.png" alt="">
+            <p class="eyebrow">Minecraft · La Papeterie</p>
             <h1>Connexion</h1>
+            <p class="message">Un seul compte pour tout La Papeterie : le meme que sur le site.</p>
           </div>
 
           <div class="tabs">
@@ -46,20 +50,26 @@
           </div>
 
           <form id="login-form" class="auth-form">
-            <label>Pseudo</label>
-            <input id="login-username" autocomplete="username" required>
-            <label>Mot de passe</label>
-            <input id="login-password" type="password" autocomplete="current-password" required>
+            <label>Pseudo Minecraft
+              <input id="login-username" autocomplete="username" required>
+            </label>
+            <label>Mot de passe
+              <input id="login-password" type="password" autocomplete="current-password" required>
+            </label>
             <button type="submit" class="primary">Se connecter</button>
+            <button type="button" class="link-button" data-external="/forgot_password.php">Mot de passe oublie ?</button>
           </form>
 
           <form id="register-form" class="auth-form hidden">
-            <label>Pseudo</label>
-            <input id="register-username" autocomplete="username" required>
-            <label>Email</label>
-            <input id="register-email" type="email" autocomplete="email" required>
-            <label>Mot de passe</label>
-            <input id="register-password" type="password" autocomplete="new-password" required>
+            <label>Pseudo
+              <input id="register-username" autocomplete="username" required>
+            </label>
+            <label>Email
+              <input id="register-email" type="email" autocomplete="email" required>
+            </label>
+            <label>Mot de passe
+              <input id="register-password" type="password" autocomplete="new-password" required>
+            </label>
             <button type="submit" class="primary">Creer le compte</button>
           </form>
 
@@ -70,25 +80,30 @@
       <section class="launcher-view hidden">
         <aside class="sidebar">
           <div class="profile">
-            <div id="profile-head" class="profile-head"></div>
-            <div>
+            <span id="profile-head" class="mc-head mc-head-lg is-default"><span></span></span>
+            <div class="profile-text">
+              <small>Ton pseudo en jeu</small>
               <div id="profile-name" class="profile-name">Aucun compte</div>
               <button id="logout" class="link-button">Changer de compte</button>
             </div>
           </div>
 
           <nav>
-            <button class="nav active" data-view="home">Accueil</button>
-            <button class="nav" data-view="instances">Instances</button>
-            <button class="nav hidden" data-view="admin" data-admin-nav>Demandes</button>
-            <button class="nav" data-view="settings">Parametres</button>
-            <button class="nav" data-view="skin">Skin</button>
-            <button class="nav" data-view="accounts">Comptes</button>
+            <button class="nav active" data-view="home"><span aria-hidden="true">⛏️</span> Jouer</button>
+            <button class="nav" data-view="instances"><span aria-hidden="true">🗺️</span> Serveurs</button>
+            <button class="nav" data-view="friends"><span aria-hidden="true">👥</span> Amis <b id="friends-badge" class="nav-badge hidden">0</b></button>
+            <button class="nav hidden" data-view="admin" data-admin-nav><span aria-hidden="true">📨</span> Demandes</button>
+            <button class="nav" data-view="skin"><span aria-hidden="true">🧍</span> Skin</button>
+            <button class="nav" data-view="settings"><span aria-hidden="true">⚙️</span> Parametres</button>
+            <button class="nav" data-view="accounts"><span aria-hidden="true">🔑</span> Comptes</button>
           </nav>
+
+          <button class="site-link" data-external="/Minecraft/">🌐 Ouvrir La Papeterie</button>
 
           <div class="update-box">
             <div class="tiny-label">Mise a jour</div>
             <div id="update-status">Verification au demarrage</div>
+            <div id="app-version" class="tiny-label"></div>
           </div>
         </aside>
 
@@ -96,52 +111,71 @@
           <div id="warning-box" class="warning-box hidden"></div>
 
           <section id="home-view" class="content-view">
-            <div class="top-grid">
-              <div class="status-card">
-                <div>
-                  <div class="tiny-label">Serveur</div>
-                  <h2 id="server-name">Minecraft</h2>
-                  <p id="server-status">Statut inconnu</p>
-                </div>
-                <div id="players" class="players">0</div>
+            <div class="home-grid">
+              <div class="home-main">
+                <section class="hero">
+                  <p class="eyebrow">Instance selectionnee</p>
+                  <h1 id="server-name">Minecraft</h1>
+                  <div class="chips" id="instance-chips"></div>
+                  <div class="server-line">
+                    <div id="server-state" class="status is-loading">
+                      <span class="status-dot" aria-hidden="true"></span>
+                      <span id="server-status">Statut inconnu</span>
+                    </div>
+                    <span class="chip"><b id="players">0</b>&nbsp;joueur(s)</span>
+                  </div>
+                  <div class="hero-actions">
+                    <select id="instance-select" aria-label="Instance"></select>
+                    <button id="play" class="play-button">Jouer</button>
+                  </div>
+                  <div id="launch-state" class="launch-state hidden">
+                    <strong id="launch-message">Preparation...</strong>
+                    <progress id="launch-progress" max="1" value="0"></progress>
+                    <pre id="launch-log"></pre>
+                  </div>
+                </section>
+
+                <section class="panel">
+                  <h2>📰 Nouvelles du launcher</h2>
+                  <div id="news-list" class="news-list"></div>
+                </section>
               </div>
 
-              <div class="instance-card">
-                <div class="tiny-label">Instance</div>
-                <select id="instance-select"></select>
-              </div>
+              <section class="panel friends-panel">
+                <h2>👥 Tes amis en jeu</h2>
+                <p id="friends-summary" class="friends-summary"></p>
+                <ul id="friends-list" class="friends"></ul>
+              </section>
             </div>
-
-            <div class="launch-panel">
-              <button id="play" class="play-button">Jouer</button>
-              <div id="launch-state" class="launch-state hidden">
-                <strong id="launch-message">Preparation...</strong>
-                <progress id="launch-progress" max="1" value="0"></progress>
-                <pre id="launch-log"></pre>
-              </div>
-            </div>
-
-            <section class="news-section">
-              <div class="section-title">Actualites</div>
-              <div id="news-list" class="news-list"></div>
-            </section>
           </section>
 
           <section id="instances-view" class="content-view hidden">
-            <div class="section-title">Instances</div>
+            <div class="section-head">
+              <h2>Serveurs</h2>
+              <p class="message">Choisis une instance ou demande l'acces aux serveurs sur whitelist.</p>
+            </div>
             <div id="instances-message" class="message"></div>
             <div id="instances-list" class="instances-list"></div>
           </section>
 
+          <section id="friends-view" class="content-view hidden">
+            <div class="section-head">
+              <h2>Amis</h2>
+              <p class="message">Tes amis La Papeterie et ce qu'ils font. Ils te voient aussi : « Sur le Y&amp;S Launcher » ou « En jeu sur … ».</p>
+            </div>
+            <ul id="friends-full-list" class="friends friends-grid"></ul>
+            <div><button class="secondary" data-external="/amis.php">Ajouter un ami sur le site</button></div>
+          </section>
+
           <section id="admin-view" class="content-view hidden">
-            <div class="section-title">Demandes whitelist</div>
+            <div class="section-head"><h2>Demandes whitelist</h2></div>
             <div id="admin-message" class="message"></div>
             <div id="admin-requests-list" class="admin-requests-list"></div>
           </section>
 
           <section id="settings-view" class="content-view hidden">
-            <div class="section-title">Parametres</div>
-            <div class="settings-grid">
+            <div class="section-head"><h2>Parametres</h2></div>
+            <div class="settings-grid panel">
               <label>
                 RAM minimum (Go)
                 <input id="memory-min" type="number" min="1" step="1">
@@ -171,6 +205,10 @@
                   <option value="close-with-game">Fermer le jeu avec le launcher</option>
                 </select>
               </label>
+              <label class="wide check-row">
+                <input id="discord-rpc" type="checkbox">
+                <span><strong>Statut Discord</strong><small id="discord-rpc-note">Affiche « Joue a Y&amp;S Launcher » dans les menus et « Joue a Cobbleverse » en jeu (Discord doit etre ouvert).</small></span>
+              </label>
               <label class="wide">
                 Chemin Java personnalise
                 <input id="java-path" placeholder="Vide = Java embarque / detecte automatiquement">
@@ -180,13 +218,13 @@
                 <textarea id="jvm-args" rows="5" placeholder="-XX:+UseG1GC"></textarea>
               </label>
             </div>
-            <button id="save-settings" class="primary">Enregistrer</button>
+            <div><button id="save-settings" class="primary">Enregistrer</button></div>
             <p id="settings-message" class="message"></p>
           </section>
 
           <section id="skin-view" class="content-view hidden">
-            <div class="section-title">Skin</div>
-            <div class="skin-panel">
+            <div class="section-head"><h2>Skin</h2></div>
+            <div class="skin-panel panel">
               <div class="skin-preview-wrap">
                 <div id="skin-viewer" class="skin-viewer"></div>
               </div>
@@ -194,6 +232,7 @@
                 <div class="tiny-label">Compte actif</div>
                 <h2 id="skin-account-name">Aucun compte</h2>
                 <p id="skin-filename" class="message">Aucun skin charge</p>
+                <p class="message">Fichier PNG de 64 x 64 pixels. Ton skin est le meme sur le site et en jeu.</p>
                 <button id="upload-skin" class="primary">Changer le skin</button>
                 <p id="skin-message" class="message"></p>
               </div>
@@ -201,7 +240,7 @@
           </section>
 
           <section id="accounts-view" class="content-view hidden">
-            <div class="section-title">Comptes</div>
+            <div class="section-head"><h2>Comptes</h2></div>
             <div id="accounts-list" class="accounts-list"></div>
           </section>
         </section>

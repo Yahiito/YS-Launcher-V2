@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("ys", {
   launch: () => ipcRenderer.invoke("game:launch"),
   cancelLaunch: () => ipcRenderer.invoke("game:cancel"),
   getLatestUpdateEvent: () => ipcRenderer.invoke("update:latest"),
+  getFriends: (refresh = false) => ipcRenderer.invoke("friends:get", refresh),
   openExternal: (url) => ipcRenderer.invoke("shell:open", url),
   minimize: () => ipcRenderer.send("window:minimize"),
   maximize: () => ipcRenderer.send("window:maximize"),
@@ -24,6 +25,10 @@ contextBridge.exposeInMainWorld("ys", {
   onLaunchEvent: (callback) => {
     ipcRenderer.removeAllListeners("game:event");
     ipcRenderer.on("game:event", (_, event) => callback(event));
+  },
+  onFriendsUpdate: (callback) => {
+    ipcRenderer.removeAllListeners("friends:update");
+    ipcRenderer.on("friends:update", (_, data) => callback(data));
   },
   onUpdateEvent: (callback) => {
     ipcRenderer.removeAllListeners("update:event");
