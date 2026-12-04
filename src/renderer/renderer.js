@@ -366,6 +366,36 @@ function renderNews() {
   }
 }
 
+let settingsDirty = false;
+
+function collectSettings() {
+  const memoryLimit = memoryLimitGb();
+  const memoryMin = clampMemoryValue(document.getElementById("memory-min").value, 2);
+  const memoryMax = Math.min(memoryLimit, Math.max(memoryMin, clampMemoryValue(document.getElementById("memory-max").value, 4)));
+  return {
+    memoryMin,
+    memoryMax,
+    width: Number(document.getElementById("screen-width").value),
+    height: Number(document.getElementById("screen-height").value),
+    downloadMulti: Number(document.getElementById("download-multi").value),
+    closeMode: document.getElementById("close-mode").value,
+    javaPath: document.getElementById("java-path").value.trim() || null,
+    discordRpc: document.getElementById("discord-rpc").checked,
+    jvmArgs: document.getElementById("jvm-args").value
+  };
+}
+
+async function saveSettingsForm(silent = false) {
+  try {
+    state.settings = await window.ys.saveSettings(collectSettings());
+    settingsDirty = false;
+    if (!silent) renderSettings();
+    setMessage(els.settingsMessage, "Parametres enregistres.");
+  } catch (error) {
+    setMessage(els.settingsMessage, errorText(error), true);
+  }
+}
+
 function renderSettings() {
   const memoryLimit = memoryLimitGb();
   const memoryMinInput = document.getElementById("memory-min");
@@ -505,7 +535,7 @@ function renderAll(options = {}) {
   renderInstanceDirectory();
   renderAdminRequests();
   renderNews();
-  if (refreshSettings) renderSettings();
+  if (refreshSettings && !settingsDirty) renderSettings();
   renderAccounts();
   renderFriends();
   if (refreshSkin) renderSkinPreview();
@@ -1074,6 +1104,7 @@ function bindEvents() {
     }
 
     els.play.disabled = true;
+    if (settingsDirty) await saveSettingsForm(true);
     els.launchState.classList.remove("hidden");
     els.launchLog.textContent = "";
     els.launchMessage.textContent = "Preparation...";
@@ -1102,24 +1133,13 @@ function bindEvents() {
     memoryMaxInput.value = Math.min(memoryLimitGb(), Math.max(memoryMin, clampMemoryValue(memoryMaxInput.value, 4)));
   });
 
-  document.getElementById("save-settings").addEventListener("click", async () => {
-    const memoryLimit = memoryLimitGb();
-    const memoryMin = clampMemoryValue(document.getElementById("memory-min").value, 2);
-    const memoryMax = Math.min(memoryLimit, Math.max(memoryMin, clampMemoryValue(document.getElementById("memory-max").value, 4)));
-    const settings = {
-      memoryMin,
-      memoryMax,
-      width: Number(document.getElementById("screen-width").value),
-      height: Number(document.getElementById("screen-height").value),
-      downloadMulti: Number(document.getElementById("download-multi").value),
-      closeMode: document.getElementById("close-mode").value,
-      javaPath: document.getElementById("java-path").value.trim() || null,
-      discordRpc: document.getElementById("discord-rpc").checked,
-      jvmArgs: document.getElementById("jvm-args").value
-    };
-    state.settings = await window.ys.saveSettings(settings);
-    renderSettings();
-    setMessage(els.settingsMessage, `Parametres enregistres. RAM maximum detectee : ${memoryLimit} Go.`);
+  document.getElementById("save-settings").addEventListener("click", () => saveSettingsForm());
+  // Enregistrement automatique : chaque changement est pris en compte, meme sans cliquer sur Enregistrer.
+  document.getElementById("settings-view").addEventListener("input", () => {
+    settingsDirty = true;
+  });
+  document.getElementById("settings-view").addEventListener("change", (event) => {
+    if (event.target.matches("input, select, textarea")) saveSettingsForm(true);
   });
 
   els.accountsList.addEventListener("click", async (event) => {

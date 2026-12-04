@@ -62,14 +62,33 @@ const defaultSettings = {
   gameDirectoryName: "YS-Launcher"
 };
 
+/*
+ * Arguments JVM / jeu : un par ligne OU plusieurs sur une meme ligne separes par des espaces.
+ * Les guillemets gardent ensemble un argument qui contient des espaces ("-Dchemin=C:/Mes Jeux").
+ */
+function splitArguments(text) {
+  const args = [];
+  const pattern = /"([^"]*)"|'([^']*)'|([^\s"']+)/g;
+  let current = "";
+  let lastEnd = -1;
+  for (const match of String(text).matchAll(pattern)) {
+    const piece = match[1] ?? match[2] ?? match[3];
+    // Morceaux colles sans espace (ex. -Dx="a b") : on les reunit.
+    if (match.index === lastEnd && current) {
+      current += piece;
+    } else {
+      if (current) args.push(current);
+      current = piece;
+    }
+    lastEnd = match.index + match[0].length;
+  }
+  if (current) args.push(current);
+  return args;
+}
+
 function normalizeArgumentList(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    return value.split(/\r\n|\r|\n/).map((item) => item.trim()).filter(Boolean);
-  }
-  return [];
+  const parts = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  return parts.flatMap((item) => splitArguments(item)).filter(Boolean);
 }
 
 function getSystemMemoryMaxGb() {
