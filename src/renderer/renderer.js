@@ -626,6 +626,16 @@ function renderOptionalMods(mods) {
     </label>`).join("");
 }
 
+let optionalModsLoading = false;
+let launchInProgress = false;
+
+/* Pendant le chargement : roue de chargement et bouton Jouer bloque (on choisit ses mods avant de lancer). */
+function setOptionalModsLoading(loading) {
+  optionalModsLoading = loading;
+  document.getElementById("optional-mods-loading").classList.toggle("hidden", !loading);
+  if (!launchInProgress) els.play.disabled = loading;
+}
+
 async function loadOptionalMods(force = false) {
   const instance = selectedInstance();
   if (!instance || !window.ys.listOptionalMods) {
@@ -635,6 +645,8 @@ async function loadOptionalMods(force = false) {
   if (!force && optionalModsFor === instance.name) return;
   optionalModsFor = instance.name;
   const requestId = ++optionalModsRequest;
+  renderOptionalMods([]);
+  setOptionalModsLoading(true);
   try {
     const data = await window.ys.listOptionalMods(instance.name);
     if (requestId === optionalModsRequest) renderOptionalMods(data.mods || []);
@@ -643,6 +655,8 @@ async function loadOptionalMods(force = false) {
       optionalModsFor = null;
       renderOptionalMods([]);
     }
+  } finally {
+    if (requestId === optionalModsRequest) setOptionalModsLoading(false);
   }
 }
 
@@ -1114,6 +1128,13 @@ function bindEvents() {
   });
   document.getElementById("chat-form").addEventListener("submit", sendChatMessage);
 
+  document.getElementById("crash-open").addEventListener("click", () => lastCrash && window.ys.openCrashReport(lastCrash.file));
+  document.getElementById("crash-folder").addEventListener("click", () => window.ys.openCrashFolder());
+  document.getElementById("console-copy").addEventListener("click", () => {
+    navigator.clipboard?.writeText(els.launchLog.textContent).catch(() => {});
+  });
+  window.ys.onGameCrash?.(showCrash);
+
   document.getElementById("java-install").addEventListener("click", () => window.ys.installJava());
   document.getElementById("java-status-install").addEventListener("click", (event) => {
     event.preventDefault();
@@ -1214,6 +1235,9 @@ function bindEvents() {
     }
 
     els.play.disabled = true;
+    launchInProgress = true;
+    els.launchLog.textContent = "";
+    showCrash(null);
     if (settingsDirty) await saveSettingsForm(true);
     els.launchState.classList.remove("hidden");
     els.launchLog.textContent = "";
@@ -1286,9 +1310,30 @@ function bindEvents() {
   });
 }
 
+let lastCrash = null;
+const MAX_CONSOLE_LINES = 1500;
+
+function appendConsole(text) {
+  const box = els.launchLog;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const lines = `${box.textContent ? `${box.textContent}\n` : ""}${text}`.split("\n");
+  box.textContent = lines.slice(-MAX_CONSOLE_LINES).join("\n");
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function showCrash(crash) {
+  lastCrash = crash;
+  document.getElementById("crash-summary").textContent = crash?.summary || "";
+  document.getElementById("crash-box").classList.toggle("hidden", !crash);
+  if (crash) {
+    els.launchState.classList.remove("hidden");
+    document.querySelector('.nav[data-view="home"]')?.click();
+  }
+}
+
 function handleLaunchEvent(event) {
   els.launchState.classList.remove("hidden");
-  els.launchMessage.textContent = event.message || "Lancement...";
+  if (event.type !== "log") els.launchMessage.textContent = event.message || "Lancement...";
 
   if (event.type === "progress" || event.type === "check") {
     els.launchProgress.max = event.size || 1;
@@ -1297,12 +1342,11 @@ function handleLaunchEvent(event) {
     els.launchProgress.removeAttribute("value");
   }
 
-  if (event.line) {
-    els.launchLog.textContent = `${event.line}\n${els.launchLog.textContent}`.slice(0, 4000);
-  }
+  if (event.line) appendConsole(event.line);
 
   if (event.type === "error" || event.type === "close") {
-    els.play.disabled = false;
+    launchInProgress = false;
+    els.play.disabled = optionalModsLoading;
     els.launchProgress.value = 0;
   }
 }

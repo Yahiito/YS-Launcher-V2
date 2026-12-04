@@ -638,6 +638,126 @@ function cleanModsFolder(instanceRoot, fileList) {
   return removed;
 }
 
+/* Ligne pour la console du launcher. */
+function sendLog(line, message) {
+  sendGame("log", message || line, { line });
+}
+
+/* Mods de la liste du serveur absents (ou differents) dans le dossier "mods" : ils vont etre telecharges. */
+function modsToDownload(instanceRoot, fileList) {
+  const missing = [];
+  for (const file of fileList) {
+    if (!file.path.startsWith("mods/") || !MOD_FILE_PATTERN.test(file.path)) continue;
+    const local = path.join(instanceRoot, ...file.path.split("/"));
+    let size = -1;
+    try {
+      size = fs.statSync(local).size;
+    } catch {
+      size = -1;
+    }
+    if (size < 0 || (Number(file.size) > 0 && size !== Number(file.size))) missing.push(file.path.slice(5));
+  }
+  return missing;
+}
+
+/* ---------- Rapports de crash ---------- */
+const CRASH_PATTERNS = [
+  /---- Minecraft Crash Report ----/,
+  /#@!@# Game crashed!/,
+  /Crash report saved to/i,
+  /A fatal error has been detected by the Java Runtime Environment/,
+  /Could not create the Java Virtual Machine/,
+  /Unrecognized VM option/,
+  /Error: Could not find or load main class/,
+  /Exception in thread "main"/,
+  /Mod loading has failed|LoadingFailedException|ModLoadingException/,
+  /Incompatible mods? (set|found)|FormattedException/,
+  /java\.lang\.OutOfMemoryError/
+];
+
+function crashFolder(gameRoot) {
+  return path.join(gameRoot, "crash-reports");
+}
+
+/* Fichiers ecrits par le jeu pendant cette partie (crash-reports, hs_err_pid*.log). */
+function newCrashFiles(instanceRoot, since) {
+  const found = [];
+  const look = (dir, test) => {
+    try {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isFile() && test(entry.name) && fs.statSync(full).mtimeMs >= since - 2000) found.push(full);
+      }
+    } catch {
+      // dossier absent
+    }
+  };
+  look(path.join(instanceRoot, "crash-reports"), (name) => name.endsWith(".txt"));
+  look(instanceRoot, (name) => /^hs_err_pid\d+\.log$/.test(name));
+  return found;
+}
+
+function crashSummary(text) {
+  const lines = text.split(/\r?\n/);
+  const description = lines.find((line) => /^Description:/.test(line.trim()));
+  if (description) return description.trim().replace(/^Description:\s*/, "");
+  const error = lines.find((line) => /(Exception|Error)[:\s]/.test(line) && !/^\s+at /.test(line));
+  return (error || "Le jeu s'est ferme de facon inattendue.").trim().slice(0, 300);
+}
+
+/* Ecrit un rapport complet (infos, mods, arguments, fin du journal, rapports du jeu). Renvoie { file, summary } ou null. */
+function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, reason }) {
+  const instanceRoot = path.join(gameRoot, "instances", instance.name);
+  const gameFiles = newCrashFiles(instanceRoot, startedAt);
+  const log = logLines.join("\n");
+  const crashed = reason === "error" || gameFiles.length > 0 || CRASH_PATTERNS.some((pattern) => pattern.test(log));
+  if (!crashed) return null;
+
+  let mods = [];
+  try {
+    mods = fs.readdirSync(path.join(instanceRoot, "mods")).filter((name) => MOD_FILE_PATTERN.test(name)).sort();
+  } catch {
+    mods = [];
+  }
+  const gameReports = gameFiles.map((file) => {
+    let content = "";
+    try {
+      content = fs.readFileSync(file, "utf8");
+    } catch {
+      content = "(illisible)";
+    }
+    return `===== ${path.basename(file)} =====\n${content.slice(0, 200000)}`;
+  });
+  const summary = crashSummary(gameReports.join("\n") || log);
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const report = [
+    "===== Y&S Launcher - rapport de crash =====",
+    `Date : ${new Date().toLocaleString("fr-FR")}`,
+    `Launcher : ${app.getVersion()}`,
+    `Systeme : ${os.type()} ${os.release()} (${process.arch}), RAM ${Math.round(os.totalmem() / 1073741824)} Go`,
+    `Instance : ${instance.name}`,
+    `Minecraft : ${options.version} · ${options.loader?.type || "vanilla"} ${options.loader?.build || ""}`.trim(),
+    `Java : ${options.java?.path || "Java du launcher"}`,
+    `Memoire : ${options.memory?.min} -> ${options.memory?.max}`,
+    `Arguments JVM : ${(options.JVM_ARGS || []).join(" ") || "(aucun)"}`,
+    `Probleme : ${summary}`,
+    "",
+    `===== Mods (${mods.length}) =====`,
+    ...mods,
+    "",
+    ...gameReports,
+    "",
+    "===== Fin du journal du jeu =====",
+    ...logLines.slice(-800)
+  ].join("\n");
+
+  const folder = crashFolder(gameRoot);
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `crash-${instance.name.replace(/[^\w.-]+/g, "_")}-${stamp}.txt`);
+  fs.writeFileSync(file, report, "utf8");
+  return { file, summary };
+}
+
 async function launchGame() {
   if (launchRunning) throw new Error("Un lancement est deja en cours.");
   await loadRemoteState();
@@ -651,8 +771,12 @@ async function launchGame() {
     const files = await fetchInstanceFiles(instance);
     const fileList = buildInstanceFileList(files, instance.name);
     options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
-    const removed = cleanModsFolder(path.join(options.path, "instances", instance.name), fileList);
-    if (removed.length) sendGame("data", `Mods retires : ${removed.join(", ")}`, { line: `Mods retires : ${removed.join(", ")}` });
+    const instanceRoot = path.join(options.path, "instances", instance.name);
+    const removed = cleanModsFolder(instanceRoot, fileList);
+    const downloads = modsToDownload(instanceRoot, fileList);
+    for (const name of removed) sendLog(`🗑  Mod supprime : ${name}`);
+    for (const name of downloads) sendLog(`⬇  Mod a telecharger : ${name}`);
+    sendLog(`Mods : ${downloads.length} a telecharger, ${removed.length} supprime(s), ${fileList.filter((file) => file.path.startsWith("mods/")).length} au total.`);
   }
 
   // Java : Temurin 17 pour les instances en Java 17 (sauf Java choisi a la main dans les parametres).
@@ -673,7 +797,7 @@ async function launchGame() {
   // Sans Temurin 17, les arguments Shenandoah empechent le jeu de demarrer : on les retire pour ce lancement.
   if (!usingTemurin && options.JVM_ARGS.some((arg) => SHENANDOAH_ARG.test(arg))) {
     options.JVM_ARGS = options.JVM_ARGS.filter((arg) => !SHENANDOAH_ARG.test(arg));
-    sendGame("data", "Java 17 Temurin absent : arguments Shenandoah ignores.", { line: "Java 17 Temurin absent : arguments Shenandoah ignores." });
+    sendLog("Java 17 Temurin absent : arguments Shenandoah ignores.");
   }
 
   const launch = new Launch();
@@ -714,9 +838,26 @@ async function launchGame() {
     sendGame("speed", "Telechargement en cours...", { speed });
   });
 
+  // Journal du jeu garde en memoire pour le rapport de crash.
+  const startedAt = Date.now();
+  const logLines = [];
+  const reportCrash = (reason) => {
+    try {
+      const crash = writeCrashReport({ gameRoot: options.path, instance, options, logLines, startedAt, reason });
+      if (crash) send("game:crash", { ...crash, instance: instance.name });
+    } catch (error) {
+      console.error("Rapport de crash impossible :", error);
+    }
+  };
+
   let playingAnnounced = false;
   launch.on("data", (line) => {
-    sendGame("data", "Demarrage de Minecraft...", { line: String(line || "") });
+    const text = String(line || "");
+    for (const part of text.split(/\r?\n/)) {
+      if (part.trim()) logLines.push(part);
+    }
+    if (logLines.length > 4000) logLines.splice(0, logLines.length - 4000);
+    sendGame("data", "Minecraft est lance", { line: text.replace(/\s+$/, "") });
     if (!playingAnnounced) {
       playingAnnounced = true;
       setDiscordGame({
@@ -740,6 +881,7 @@ async function launchGame() {
     setDiscordGame(null);
     sendPresence("launcher").catch(() => {});
     sendGame("close", "Minecraft est ferme.");
+    reportCrash("close");
     if ((settings.closeMode === "minimize" || settings.closeMode === "hide-until-game-close") && mainWindow) {
       mainWindow.restore();
       mainWindow.show();
@@ -752,7 +894,9 @@ async function launchGame() {
     if (playingAnnounced) sendPresence("launcher").catch(() => {});
     setDiscordGame(null);
     const message = error?.error?.message || error?.error || error?.message || "Erreur inconnue.";
+    logLines.push(`[Launcher] ${typeof message === "string" ? message : JSON.stringify(message)}`);
     sendGame("error", message);
+    reportCrash("error");
     if ((settings.closeMode === "minimize" || settings.closeMode === "hide-until-game-close") && mainWindow) {
       mainWindow.restore();
       mainWindow.show();
@@ -1205,6 +1349,18 @@ function setupIpc() {
   ipcMain.handle("skin:upload", (_, filePath) => uploadSkin(filePath));
   ipcMain.handle("game:launch", () => launchGame());
   ipcMain.handle("java:status", (_, force) => javaStatus(Boolean(force)));
+  // Ouvre un rapport de crash (seulement ceux du dossier du launcher) ou le dossier.
+  ipcMain.handle("crash:open", (_, file) => {
+    const folder = crashFolder(getGameRoot(lastRemoteState.config, getSettings()));
+    const target = path.resolve(String(file || ""));
+    if (!target.startsWith(path.resolve(folder) + path.sep) || !fs.existsSync(target)) return false;
+    return shell.openPath(target);
+  });
+  ipcMain.handle("crash:folder", () => {
+    const folder = crashFolder(getGameRoot(lastRemoteState.config, getSettings()));
+    fs.mkdirSync(folder, { recursive: true });
+    return shell.openPath(folder);
+  });
   ipcMain.handle("java:install", () => shell.openExternal(temurinDownloadUrl()));
   ipcMain.handle("mods:optional:list", (_, instanceName) => listOptionalMods(String(instanceName || "")));
   ipcMain.handle("mods:optional:set", (_, payload) => ({

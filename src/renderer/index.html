@@ -132,24 +132,41 @@
                     <div class="optional-mods-head">🧩 Mods optionnels <span id="optional-mods-count" class="chip"></span></div>
                     <div id="optional-mods-list" class="optional-mods-list"></div>
                   </div>
+                  <div id="optional-mods-loading" class="optional-mods-loading hidden">
+                    <span class="mini-loader" aria-hidden="true"></span> Chargement des mods de l'instance...
+                  </div>
                   <div id="launch-state" class="launch-state hidden">
                     <strong id="launch-message">Preparation...</strong>
                     <progress id="launch-progress" max="1" value="0"></progress>
+                    <div id="crash-box" class="crash-box hidden">
+                      <strong>💥 Le jeu a plante</strong>
+                      <span id="crash-summary"></span>
+                      <div class="crash-actions">
+                        <button id="crash-open" type="button" class="primary small">Ouvrir le rapport</button>
+                        <button id="crash-folder" type="button" class="secondary small">Dossier des rapports</button>
+                      </div>
+                    </div>
+                    <div class="console-head">
+                      <span>Console</span>
+                      <button id="console-copy" type="button" class="link-button">Copier</button>
+                    </div>
                     <pre id="launch-log"></pre>
                   </div>
                 </section>
 
-                <section class="panel">
-                  <h2>📰 Nouvelles du launcher</h2>
-                  <div id="news-list" class="news-list"></div>
-                </section>
               </div>
 
+              <div class="home-side">
               <section class="panel friends-panel">
                 <h2>👥 Tes amis en jeu</h2>
                 <p id="friends-summary" class="friends-summary"></p>
                 <ul id="friends-list" class="friends"></ul>
               </section>
+                <section class="panel">
+                  <h2>📰 Nouvelles du launcher</h2>
+                  <div id="news-list" class="news-list"></div>
+                </section>
+              </div>
             </div>
           </section>
 

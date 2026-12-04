@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld("ys", {
   selectInstance: (name) => ipcRenderer.invoke("instances:select", name),
   listOptionalMods: (instance) => ipcRenderer.invoke("mods:optional:list", instance),
   getJavaStatus: (force = false) => ipcRenderer.invoke("java:status", force),
+  openCrashReport: (file) => ipcRenderer.invoke("crash:open", file),
+  openCrashFolder: () => ipcRenderer.invoke("crash:folder"),
+  onGameCrash: (callback) => {
+    ipcRenderer.removeAllListeners("game:crash");
+    ipcRenderer.on("game:crash", (_, data) => callback(data));
+  },
   installJava: () => ipcRenderer.invoke("java:install"),
   onJavaMissing: (callback) => {
     ipcRenderer.removeAllListeners("java:missing");
