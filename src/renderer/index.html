@@ -128,6 +128,10 @@
                     <select id="instance-select" aria-label="Instance"></select>
                     <button id="play" class="play-button">Jouer</button>
                   </div>
+                  <div id="optional-mods" class="optional-mods hidden">
+                    <button id="optional-mods-toggle" type="button" class="optional-mods-toggle">🧩 Mods optionnels <span id="optional-mods-count" class="chip"></span><span class="chevron" aria-hidden="true">▾</span></button>
+                    <div id="optional-mods-list" class="optional-mods-list hidden"></div>
+                  </div>
                   <div id="launch-state" class="launch-state hidden">
                     <strong id="launch-message">Preparation...</strong>
                     <progress id="launch-progress" max="1" value="0"></progress>
@@ -244,6 +248,7 @@
               <label class="wide">
                 Arguments JVM
                 <textarea id="jvm-args" rows="5" placeholder="-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions"></textarea>
+                <button id="jvm-args-reset" type="button" class="link-button">Remettre les arguments par defaut</button>
               </label>
             </div>
             <div><button id="save-settings" class="primary">Enregistrer</button></div>

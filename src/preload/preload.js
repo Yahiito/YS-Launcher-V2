@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("ys", {
   selectAccount: (id) => ipcRenderer.invoke("accounts:select", id),
   deleteAccount: (id) => ipcRenderer.invoke("accounts:delete", id),
   selectInstance: (name) => ipcRenderer.invoke("instances:select", name),
+  listOptionalMods: (instance) => ipcRenderer.invoke("mods:optional:list", instance),
+  setOptionalMod: (instance, file, enabled) => ipcRenderer.invoke("mods:optional:set", { instance, file, enabled }),
   requestWhitelist: (name) => ipcRenderer.invoke("whitelist:request", name),
   resolveWhitelistRequest: (payload) => ipcRenderer.invoke("admin:whitelist:resolve", payload),
   getServerStatus: (status) => ipcRenderer.invoke("server:status", status),

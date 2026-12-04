@@ -569,10 +569,55 @@ function renderInstanceChips(instance) {
   ].join("");
 }
 
+/* ---------- Mods optionnels de l'instance (dossier "mods-optional" sur le site) ---------- */
+let optionalModsRequest = 0;
+let optionalModsFor = null;
+
+function formatSize(bytes) {
+  if (!bytes) return "";
+  return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+}
+
+function renderOptionalMods(mods) {
+  const box = document.getElementById("optional-mods");
+  const list = document.getElementById("optional-mods-list");
+  box.classList.toggle("hidden", !mods.length);
+  if (!mods.length) return;
+  const enabled = mods.filter((mod) => mod.enabled).length;
+  document.getElementById("optional-mods-count").textContent = `${enabled}/${mods.length}`;
+  list.innerHTML = mods.map((mod) => `
+    <label class="optional-mod">
+      <input type="checkbox" data-optional-mod="${escapeHtml(mod.file)}"${mod.enabled ? " checked" : ""}>
+      <span title="${escapeHtml(mod.file)}">${escapeHtml(mod.name)}</span>
+      <small>${escapeHtml(formatSize(mod.size))}</small>
+    </label>`).join("");
+}
+
+async function loadOptionalMods(force = false) {
+  const instance = selectedInstance();
+  if (!instance || !window.ys.listOptionalMods) {
+    renderOptionalMods([]);
+    return;
+  }
+  if (!force && optionalModsFor === instance.name) return;
+  optionalModsFor = instance.name;
+  const requestId = ++optionalModsRequest;
+  try {
+    const data = await window.ys.listOptionalMods(instance.name);
+    if (requestId === optionalModsRequest) renderOptionalMods(data.mods || []);
+  } catch {
+    if (requestId === optionalModsRequest) {
+      optionalModsFor = null;
+      renderOptionalMods([]);
+    }
+  }
+}
+
 async function refreshServerStatus() {
   const requestId = ++serverStatusRequest;
   const instance = selectedInstance();
   renderInstanceChips(instance);
+  loadOptionalMods();
   if (!instance?.status) {
     els.serverName.textContent = instance?.name || "Choisis une instance";
     setServerState("", instance ? "Statut non configure" : state.instances.length ? "Aucune instance accessible" : "Aucune instance disponible");
@@ -1034,6 +1079,26 @@ function bindEvents() {
     searchTimer = setTimeout(() => searchPlayers(event.target.value), 350);
   });
   document.getElementById("chat-form").addEventListener("submit", sendChatMessage);
+
+  document.getElementById("jvm-args-reset").addEventListener("click", (event) => {
+    event.preventDefault();
+    document.getElementById("jvm-args").value = (state.defaultJvmArgs || []).join("\n");
+    saveSettingsForm(true);
+  });
+
+  document.getElementById("optional-mods-toggle").addEventListener("click", () => {
+    const box = document.getElementById("optional-mods");
+    box.classList.toggle("is-open");
+    document.getElementById("optional-mods-list").classList.toggle("hidden", !box.classList.contains("is-open"));
+  });
+  document.getElementById("optional-mods-list").addEventListener("change", async (event) => {
+    const input = event.target.closest("[data-optional-mod]");
+    const instance = selectedInstance();
+    if (!input || !instance) return;
+    await window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, input.checked);
+    const inputs = [...document.querySelectorAll("[data-optional-mod]")];
+    document.getElementById("optional-mods-count").textContent = `${inputs.filter((item) => item.checked).length}/${inputs.length}`;
+  });
 
   els.instanceSelect.addEventListener("change", async () => {
     state.selectedInstance = els.instanceSelect.value;

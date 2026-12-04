@@ -48,6 +48,17 @@ let lastRemoteState = {
   warnings: []
 };
 
+/* Arguments JVM mis par defaut (modifiables dans les parametres). */
+const DEFAULT_JVM_ARGS = [
+  "-Dfoo=bar",
+  "-XX:+UnlockExperimentalVMOptions",
+  "-XX:+UseShenandoahGC",
+  "-XX:ShenandoahGCMode=iu",
+  "-XX:+AlwaysPreTouch",
+  "-XX:+DisableExplicitGC",
+  "-XX:MaxDirectMemorySize=3G"
+];
+
 const defaultSettings = {
   theme: "dark",
   memoryMin: 2,
@@ -55,7 +66,7 @@ const defaultSettings = {
   width: 854,
   height: 480,
   javaPath: null,
-  jvmArgs: [],
+  jvmArgs: DEFAULT_JVM_ARGS,
   downloadMulti: 5,
   closeMode: "minimize",
   discordRpc: true,
@@ -106,6 +117,16 @@ function normalizeSettings(settings) {
   next.jvmArgs = normalizeArgumentList(next.jvmArgs);
   next.discordRpc = next.discordRpc !== false;
   return next;
+}
+
+/* Une seule fois : les joueurs qui n'avaient aucun argument JVM recoivent ceux par defaut. */
+function applyDefaultJvmArgsOnce() {
+  if (store.get("defaultJvmArgsApplied")) return;
+  const saved = store.get("settings");
+  if (saved && normalizeArgumentList(saved.jvmArgs).length === 0) {
+    store.set("settings", { ...saved, jvmArgs: DEFAULT_JVM_ARGS });
+  }
+  store.set("defaultJvmArgsApplied", true);
 }
 
 function getSettings() {
@@ -437,12 +458,112 @@ function buildLaunchOptions() {
   };
 }
 
+/*
+ * Mods optionnels : sur le site, les mods places dans le dossier "mods-optional" de l'instance
+ * sont proposes au joueur (desactives par defaut). Ceux qu'il active sont installes dans "mods".
+ * Tous les autres mods sont verifies : un mod qui n'est pas sur le serveur est supprime du dossier "mods".
+ */
+const OPTIONAL_MODS_DIR = "mods-optional/";
+const MOD_FILE_PATTERN = /\.(jar|zip|litemod)$/i;
+
+async function fetchInstanceFiles(instance) {
+  if (!instance?.url) return null;
+  const data = await fetchJson(instance.url, { timeout: 20000 });
+  if (!Array.isArray(data)) throw new Error(SERVER_ERROR);
+  return data.filter((file) => file && typeof file.path === "string");
+}
+
+function optionalModFiles(files) {
+  return (files || [])
+    .filter((file) => file.path.startsWith(OPTIONAL_MODS_DIR) && MOD_FILE_PATTERN.test(file.path))
+    .map((file) => ({ ...file, file: path.posix.basename(file.path) }));
+}
+
+function getOptionalChoices(instanceName) {
+  const all = store.get("optionalMods") || {};
+  return Array.isArray(all[instanceName]) ? all[instanceName] : [];
+}
+
+function setOptionalChoice(instanceName, file, enabled) {
+  const all = store.get("optionalMods") || {};
+  const current = new Set(Array.isArray(all[instanceName]) ? all[instanceName] : []);
+  if (enabled) current.add(file);
+  else current.delete(file);
+  all[instanceName] = [...current];
+  store.set("optionalMods", all);
+  return all[instanceName];
+}
+
+/* Nom lisible : "DistantHorizons-2.3.0-b-1.21.1-fabric.jar" -> "DistantHorizons 2.3.0 b 1.21.1 fabric". */
+function modDisplayName(file) {
+  return file.replace(MOD_FILE_PATTERN, "").replace(/[_-]+/g, " ").trim();
+}
+
+async function listOptionalMods(instanceName) {
+  const instance = lastRemoteState.instances.find((item) => item.name === instanceName);
+  if (!instance) return { mods: [] };
+  const files = await fetchInstanceFiles(instance);
+  const enabled = new Set(getOptionalChoices(instance.name));
+  return {
+    mods: optionalModFiles(files).map((mod) => ({
+      file: mod.file,
+      name: modDisplayName(mod.file),
+      size: Number(mod.size) || 0,
+      enabled: enabled.has(mod.file)
+    }))
+  };
+}
+
+/* Liste des fichiers donnee au lanceur : mods optionnels actives deplaces dans "mods", les autres retires. */
+function buildInstanceFileList(files, instanceName) {
+  const enabled = new Set(getOptionalChoices(instanceName));
+  const list = [];
+  for (const file of files) {
+    if (file.path.startsWith(OPTIONAL_MODS_DIR)) {
+      const name = path.posix.basename(file.path);
+      if (MOD_FILE_PATTERN.test(name) && enabled.has(name)) list.push({ ...file, path: `mods/${name}` });
+      continue;
+    }
+    list.push(file);
+  }
+  return list;
+}
+
+/* Supprime du dossier "mods" tout mod qui n'est pas dans la liste du serveur (ou optionnel desactive). */
+function cleanModsFolder(instanceRoot, fileList) {
+  const modsDir = path.join(instanceRoot, "mods");
+  if (!fs.existsSync(modsDir)) return [];
+  const allowed = new Set(fileList.filter((file) => file.path.startsWith("mods/")).map((file) => file.path.slice(5).toLowerCase()));
+  const removed = [];
+  for (const entry of fs.readdirSync(modsDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !MOD_FILE_PATTERN.test(entry.name)) continue;
+    if (allowed.has(entry.name.toLowerCase())) continue;
+    try {
+      fs.unlinkSync(path.join(modsDir, entry.name));
+      removed.push(entry.name);
+    } catch {
+      // fichier verrouille : le jeu le chargera, tant pis
+    }
+  }
+  return removed;
+}
+
 async function launchGame() {
   if (launchRunning) throw new Error("Un lancement est deja en cours.");
   await loadRemoteState();
 
   const { instance, options } = buildLaunchOptions();
   clearCachedSkins(options.path);
+
+  // Fichiers de l'instance : mods optionnels choisis par le joueur, verification des autres mods.
+  if (instance.url) {
+    sendGame("prepare", "Verification des mods...", { indeterminate: true });
+    const files = await fetchInstanceFiles(instance);
+    const fileList = buildInstanceFileList(files, instance.name);
+    options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
+    const removed = cleanModsFolder(path.join(options.path, "instances", instance.name), fileList);
+    if (removed.length) sendGame("data", `Mods retires : ${removed.join(", ")}`, { line: `Mods retires : ${removed.join(", ")}` });
+  }
 
   const launch = new Launch();
   const settings = getSettings();
@@ -833,6 +954,7 @@ function setupIpc() {
       webBaseUrl,
       launcherBaseUrl,
       version: app.getVersion(),
+      defaultJvmArgs: DEFAULT_JVM_ARGS,
       discordAvailable: Boolean(discordClientId),
       isDev
     };
@@ -971,6 +1093,10 @@ function setupIpc() {
 
   ipcMain.handle("skin:upload", (_, filePath) => uploadSkin(filePath));
   ipcMain.handle("game:launch", () => launchGame());
+  ipcMain.handle("mods:optional:list", (_, instanceName) => listOptionalMods(String(instanceName || "")));
+  ipcMain.handle("mods:optional:set", (_, payload) => ({
+    enabled: setOptionalChoice(String(payload?.instance || ""), String(payload?.file || ""), Boolean(payload?.enabled))
+  }));
   ipcMain.handle("game:cancel", () => {
     sendGame("info", "Annulation demandee. Minecraft terminera l'etape en cours.");
     return { ok: true };
@@ -1041,6 +1167,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    applyDefaultJvmArgsOnce();
     setupIpc();
     setupUpdater();
     createWindow();
