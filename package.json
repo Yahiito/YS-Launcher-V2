@@ -1,7 +1,7 @@
 {
   "name": "ys-launcher-v2",
   "productName": "Y&S Launcher V2",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "Launcher Minecraft Y&S nouvelle generation",
   "main": "src/main/main.js",
   "author": {
@@ -19,7 +19,7 @@
   "scripts": {
     "start": "cross-env NODE_ENV=development electron .",
     "dev": "cross-env NODE_ENV=development electron .",
-    "build": "electron-builder --publish never",
+    "build": "node scripts/sync-version.js && electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
   "ysLauncher": {

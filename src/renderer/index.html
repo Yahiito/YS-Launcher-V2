@@ -129,8 +129,8 @@
                     <button id="play" class="play-button">Jouer</button>
                   </div>
                   <div id="optional-mods" class="optional-mods hidden">
-                    <button id="optional-mods-toggle" type="button" class="optional-mods-toggle">🧩 Mods optionnels <span id="optional-mods-count" class="chip"></span><span class="chevron" aria-hidden="true">▾</span></button>
-                    <div id="optional-mods-list" class="optional-mods-list hidden"></div>
+                    <div class="optional-mods-head">🧩 Mods optionnels <span id="optional-mods-count" class="chip"></span></div>
+                    <div id="optional-mods-list" class="optional-mods-list"></div>
                   </div>
                   <div id="launch-state" class="launch-state hidden">
                     <strong id="launch-message">Preparation...</strong>
@@ -241,6 +241,10 @@
                 <input id="discord-rpc" type="checkbox">
                 <span><strong>Statut Discord</strong><small id="discord-rpc-note"></small></span>
               </label>
+              <div class="wide java-status">
+                <span id="java-status-text">Java 17 Temurin : verification...</span>
+                <button id="java-status-install" type="button" class="link-button hidden">Installer</button>
+              </div>
               <label class="wide">
                 Chemin Java personnalise
                 <input id="java-path" placeholder="Vide = Java embarque / detecte automatiquement">
@@ -278,6 +282,20 @@
         </section>
       </section>
     </main>
+
+    <div id="java-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="java-modal-title">
+      <div class="modal-card">
+        <p class="eyebrow">Installation requise</p>
+        <h2 id="java-modal-title">Installe Java 17 (Temurin)</h2>
+        <p class="message">Le launcher en a besoin pour lancer le jeu avec les bons reglages. Installe-le, puis clique sur « J'ai installe Java ».</p>
+        <div class="modal-actions">
+          <button id="java-install" class="primary">Telecharger Java 17</button>
+          <button id="java-recheck" class="secondary">J'ai installe Java</button>
+          <button id="java-later" class="link-button">Plus tard</button>
+        </div>
+        <p id="java-modal-message" class="message"></p>
+      </div>
+    </div>
 
     <script src="assets/js/skinview3d.bundle.js"></script>
     <script src="renderer.js"></script>

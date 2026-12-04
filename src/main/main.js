@@ -3,6 +3,7 @@ const { autoUpdater } = require("electron-updater");
 const Store = require("electron-store");
 const { Launch, Status } = require("minecraft-java-core");
 const { Client: DiscordClient } = require("@xhayper/discord-rpc");
+const { execFile } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -459,6 +460,95 @@ function buildLaunchOptions() {
 }
 
 /*
+ * Java 17 Temurin (Adoptium) : les arguments JVM par defaut (Shenandoah) marchent avec cette version.
+ * Le launcher la cherche sur l'ordinateur, l'utilise pour les instances en Java 17,
+ * et propose de l'installer si elle manque.
+ */
+const SHENANDOAH_ARG = /shenandoah/i;
+let temurinCache = { checkedAt: 0, result: null };
+
+function temurinDownloadUrl() {
+  if (process.platform === "win32") {
+    return "https://api.adoptium.net/v3/installer/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse";
+  }
+  if (process.platform === "darwin") {
+    const arch = process.arch === "arm64" ? "aarch64" : "x64";
+    return `https://api.adoptium.net/v3/installer/latest/17/ga/mac/${arch}/jdk/hotspot/normal/eclipse`;
+  }
+  return "https://adoptium.net/fr/temurin/releases/?version=17&os=linux";
+}
+
+function listDirs(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => path.join(dir, entry.name));
+  } catch {
+    return [];
+  }
+}
+
+/* Dossiers Java possibles (installations Adoptium/Temurin, JAVA_HOME, dossiers Java classiques). */
+function javaHomeCandidates() {
+  const homes = [];
+  if (process.env.JAVA_HOME) homes.push(process.env.JAVA_HOME);
+  if (process.platform === "win32") {
+    for (const base of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramW6432].filter(Boolean)) {
+      for (const vendor of ["Eclipse Adoptium", "Eclipse Foundation", "AdoptOpenJDK", "Temurin", "Java"]) {
+        homes.push(...listDirs(path.join(base, vendor)));
+      }
+    }
+  } else if (process.platform === "darwin") {
+    homes.push(...listDirs("/Library/Java/JavaVirtualMachines").map((dir) => path.join(dir, "Contents", "Home")));
+  } else {
+    homes.push(...listDirs("/usr/lib/jvm"), ...listDirs("/opt"), ...listDirs(path.join(os.homedir(), ".jdks")));
+  }
+  return [...new Set(homes)];
+}
+
+function javaVersionInfo(javaBin) {
+  return new Promise((resolve) => {
+    execFile(javaBin, ["-XshowSettings:properties", "-version"], { timeout: 8000, windowsHide: true }, (error, stdout, stderr) => {
+      const text = `${stdout || ""}\n${stderr || ""}`;
+      const version = text.match(/java\.version = (\S+)/)?.[1] || text.match(/version "([^"]+)"/)?.[1] || "";
+      const vendor = text.match(/java\.vendor = (.+)/)?.[1] || "";
+      const major = Number(version.startsWith("1.") ? version.split(".")[1] : version.split(/[.+-]/)[0]) || 0;
+      resolve(error && !version ? null : { version, vendor: vendor.trim(), major, temurin: /temurin|adoptium|eclipse/i.test(`${vendor} ${text}`) });
+    });
+  });
+}
+
+/* Renvoie { path, version } du Java 17 Temurin installe, ou null. Resultat garde 1 minute. */
+async function findTemurin17(force = false) {
+  if (!force && Date.now() - temurinCache.checkedAt < 60000) return temurinCache.result;
+  let result = null;
+  for (const home of javaHomeCandidates()) {
+    const javaBin = path.join(home, "bin", process.platform === "win32" ? "java.exe" : "java");
+    if (!fs.existsSync(javaBin)) continue;
+    const info = await javaVersionInfo(javaBin);
+    if (info && info.major === 17 && info.temurin) {
+      const javaw = path.join(home, "bin", "javaw.exe");
+      result = { path: process.platform === "win32" && fs.existsSync(javaw) ? javaw : javaBin, version: info.version };
+      break;
+    }
+  }
+  temurinCache = { checkedAt: Date.now(), result };
+  return result;
+}
+
+/* Minecraft 1.17 a 1.20.4 tourne avec Java 17. */
+function usesJava17(minecraftVersion) {
+  const match = String(minecraftVersion || "").match(/^1\.(\d+)(?:\.(\d+))?/);
+  if (!match) return false;
+  const minor = Number(match[1]);
+  const patch = Number(match[2] || 0);
+  return minor >= 17 && (minor < 20 || (minor === 20 && patch < 5));
+}
+
+async function javaStatus(force = false) {
+  const temurin = await findTemurin17(force);
+  return { found: Boolean(temurin), path: temurin?.path || null, version: temurin?.version || null, downloadUrl: temurinDownloadUrl() };
+}
+
+/*
  * Mods optionnels : sur le site, les mods places dans le dossier "mods-optional" de l'instance
  * sont proposes au joueur (desactives par defaut). Ceux qu'il active sont installes dans "mods".
  * Tous les autres mods sont verifies : un mod qui n'est pas sur le serveur est supprime du dossier "mods".
@@ -563,6 +653,27 @@ async function launchGame() {
     options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
     const removed = cleanModsFolder(path.join(options.path, "instances", instance.name), fileList);
     if (removed.length) sendGame("data", `Mods retires : ${removed.join(", ")}`, { line: `Mods retires : ${removed.join(", ")}` });
+  }
+
+  // Java : Temurin 17 pour les instances en Java 17 (sauf Java choisi a la main dans les parametres).
+  const launchSettings = getSettings();
+  let usingTemurin = false;
+  if (launchSettings.javaPath) {
+    const info = await javaVersionInfo(launchSettings.javaPath);
+    usingTemurin = Boolean(info && info.major === 17 && info.temurin);
+  } else if (usesJava17(options.version)) {
+    const temurin = await findTemurin17();
+    if (temurin) {
+      options.java.path = temurin.path;
+      usingTemurin = true;
+    } else {
+      send("java:missing", await javaStatus());
+    }
+  }
+  // Sans Temurin 17, les arguments Shenandoah empechent le jeu de demarrer : on les retire pour ce lancement.
+  if (!usingTemurin && options.JVM_ARGS.some((arg) => SHENANDOAH_ARG.test(arg))) {
+    options.JVM_ARGS = options.JVM_ARGS.filter((arg) => !SHENANDOAH_ARG.test(arg));
+    sendGame("data", "Java 17 Temurin absent : arguments Shenandoah ignores.", { line: "Java 17 Temurin absent : arguments Shenandoah ignores." });
   }
 
   const launch = new Launch();
@@ -1093,6 +1204,8 @@ function setupIpc() {
 
   ipcMain.handle("skin:upload", (_, filePath) => uploadSkin(filePath));
   ipcMain.handle("game:launch", () => launchGame());
+  ipcMain.handle("java:status", (_, force) => javaStatus(Boolean(force)));
+  ipcMain.handle("java:install", () => shell.openExternal(temurinDownloadUrl()));
   ipcMain.handle("mods:optional:list", (_, instanceName) => listOptionalMods(String(instanceName || "")));
   ipcMain.handle("mods:optional:set", (_, payload) => ({
     enabled: setOptionalChoice(String(payload?.instance || ""), String(payload?.file || ""), Boolean(payload?.enabled))

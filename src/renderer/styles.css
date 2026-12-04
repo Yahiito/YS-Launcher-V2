@@ -1268,6 +1268,20 @@ progress {
   gap: 8px;
 }
 
+.optional-mods-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #dfe4ee;
+  font-weight: 700;
+}
+
+.optional-mods-head small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .optional-mods-toggle {
   justify-self: start;
   display: inline-flex;
@@ -1335,4 +1349,60 @@ progress {
 .optional-mod small {
   color: var(--muted);
   font-weight: 500;
+}
+
+/* ---------- Fenetre Java 17 ---------- */
+.modal {
+  position: fixed;
+  inset: 44px 0 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 7, 12, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.modal-card {
+  width: min(460px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 26px;
+  border: 1px solid #24402d;
+  border-radius: 14px;
+  background: radial-gradient(circle at 100% 0, rgba(58, 157, 85, 0.24), transparent 55%), linear-gradient(135deg, #12201a, #0f141d 70%);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+.modal-card h2 {
+  font-size: 1.5rem;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.java-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.java-status.is-ok {
+  border-color: #2f5d3a;
+  color: var(--accent-soft);
+}
+
+.java-status.is-missing {
+  border-color: #6b5521;
+  color: var(--gold);
 }
