@@ -1,4 +1,4 @@
-/* Y&S Launcher : meme theme que la section Minecraft de La Papeterie (sombre, vert Minecraft en accent). */
+/* La Papeterie Launcher : meme theme que la section Minecraft de La Papeterie (sombre, vert Minecraft en accent). */
 :root {
   --bg: #090b12;
   --panel: #111521;
@@ -1384,28 +1384,6 @@ progress {
   align-items: center;
   gap: 10px;
   margin-top: 4px;
-}
-
-.java-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel-3);
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.java-status.is-ok {
-  border-color: #2f5d3a;
-  color: var(--accent-soft);
-}
-
-.java-status.is-missing {
-  border-color: #6b5521;
-  color: var(--gold);
 }
 
 /* ---------- Colonne de droite : amis puis nouvelles ---------- */

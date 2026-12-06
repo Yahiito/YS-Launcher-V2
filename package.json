@@ -1,8 +1,8 @@
 {
   "name": "ys-launcher-v2",
-  "productName": "Y&S Launcher V2",
-  "version": "1.0.22",
-  "description": "Launcher Minecraft Y&S nouvelle generation",
+  "productName": "La Papeterie Launcher",
+  "version": "1.0.23",
+  "description": "Launcher Minecraft de La Papeterie",
   "main": "src/main/main.js",
   "author": {
     "name": "Yahito",
@@ -40,7 +40,7 @@
   },
   "build": {
     "appId": "fr.lapepterie.yslauncher.v2",
-    "productName": "Y&S Launcher V2",
+    "productName": "La Papeterie Launcher",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "dist"
@@ -72,7 +72,7 @@
       ]
     },
     "nsis": {
-      "artifactName": "ys-launcher-v2-setup-${version}.${ext}",
+      "artifactName": "la-papeterie-launcher-setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
@@ -98,7 +98,7 @@
           ]
         }
       ],
-      "artifactName": "ys-launcher-v2-${version}-mac-${arch}.${ext}"
+      "artifactName": "la-papeterie-launcher-${version}-mac-${arch}.${ext}"
     },
     "dmg": {
       "sign": false
@@ -108,7 +108,7 @@
       "category": "Game",
       "executableName": "ys-launcher-v2",
       "synopsis": "Launcher Minecraft de La Papeterie",
-      "artifactName": "ys-launcher-v2-${version}-linux-${arch}.${ext}",
+      "artifactName": "la-papeterie-launcher-${version}-linux-${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",

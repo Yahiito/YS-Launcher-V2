@@ -5,14 +5,14 @@
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src https:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Y&S Launcher V2</title>
+    <title>La Papeterie Launcher</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <header class="titlebar">
       <div class="brand">
         <img src="assets/icon.png" alt="">
-        <span>Y&amp;S Launcher</span>
+        <span>La Papeterie Launcher</span>
         <small>Minecraft · La Papeterie</small>
       </div>
       <div class="window-actions">
@@ -27,7 +27,7 @@
         <div class="startup-card">
           <img src="assets/icon.png" alt="">
           <div class="loader"></div>
-          <p class="eyebrow">Y&amp;S Launcher</p>
+          <p class="eyebrow">La Papeterie Launcher</p>
           <h1>Verification des mises a jour</h1>
           <p id="startup-status" class="message">Recherche d'une nouvelle version...</p>
           <progress id="startup-progress" class="hidden" max="100" value="0"></progress>
@@ -258,13 +258,9 @@
                 <input id="discord-rpc" type="checkbox">
                 <span><strong>Statut Discord</strong><small id="discord-rpc-note"></small></span>
               </label>
-              <div class="wide java-status">
-                <span id="java-status-text">Java 17 Temurin : verification...</span>
-                <button id="java-status-install" type="button" class="link-button hidden">Installer</button>
-              </div>
               <label class="wide">
                 Chemin Java personnalise
-                <input id="java-path" placeholder="Vide = Java embarque / detecte automatiquement">
+                <input id="java-path" placeholder="Vide = Java choisi par l'instance (telecharge au lancement si absent)">
               </label>
               <label class="wide">
                 Arguments JVM
@@ -299,20 +295,6 @@
         </section>
       </section>
     </main>
-
-    <div id="java-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="java-modal-title">
-      <div class="modal-card">
-        <p class="eyebrow">Installation requise</p>
-        <h2 id="java-modal-title">Installe Java 17 (Temurin)</h2>
-        <p class="message">Le launcher en a besoin pour lancer le jeu avec les bons reglages. Installe-le, puis clique sur « J'ai installe Java ».</p>
-        <div class="modal-actions">
-          <button id="java-install" class="primary">Telecharger Java 17</button>
-          <button id="java-recheck" class="secondary">J'ai installe Java</button>
-          <button id="java-later" class="link-button">Plus tard</button>
-        </div>
-        <p id="java-modal-message" class="message"></p>
-      </div>
-    </div>
 
     <script src="assets/js/skinview3d.bundle.js"></script>
     <script src="renderer.js"></script>

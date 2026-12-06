@@ -11,17 +11,11 @@ contextBridge.exposeInMainWorld("ys", {
   deleteAccount: (id) => ipcRenderer.invoke("accounts:delete", id),
   selectInstance: (name) => ipcRenderer.invoke("instances:select", name),
   listOptionalMods: (instance) => ipcRenderer.invoke("mods:optional:list", instance),
-  getJavaStatus: (force = false) => ipcRenderer.invoke("java:status", force),
   openCrashReport: (file) => ipcRenderer.invoke("crash:open", file),
   openCrashFolder: () => ipcRenderer.invoke("crash:folder"),
   onGameCrash: (callback) => {
     ipcRenderer.removeAllListeners("game:crash");
     ipcRenderer.on("game:crash", (_, data) => callback(data));
-  },
-  installJava: () => ipcRenderer.invoke("java:install"),
-  onJavaMissing: (callback) => {
-    ipcRenderer.removeAllListeners("java:missing");
-    ipcRenderer.on("java:missing", (_, data) => callback(data));
   },
   setOptionalMod: (instance, file, enabled) => ipcRenderer.invoke("mods:optional:set", { instance, file, enabled }),
   requestWhitelist: (name) => ipcRenderer.invoke("whitelist:request", name),

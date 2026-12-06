@@ -569,39 +569,6 @@ function renderInstanceChips(instance) {
   ].join("");
 }
 
-/* ---------- Java 17 Temurin ---------- */
-let javaModalDismissed = false;
-
-function renderJavaStatus(status) {
-  const box = document.querySelector(".java-status");
-  if (!box || !status) return;
-  box.classList.toggle("is-ok", status.found);
-  box.classList.toggle("is-missing", !status.found);
-  document.getElementById("java-status-text").textContent = status.found
-    ? `✔ Java 17 Temurin installe (${status.version})`
-    : "⚠ Java 17 Temurin n'est pas installe";
-  document.getElementById("java-status-install").classList.toggle("hidden", status.found);
-}
-
-function showJavaModal(show) {
-  document.getElementById("java-modal").classList.toggle("hidden", !show);
-}
-
-async function checkJava(force = false, fromModal = false) {
-  if (!window.ys.getJavaStatus) return null;
-  const status = await window.ys.getJavaStatus(force).catch(() => null);
-  if (!status) return null;
-  renderJavaStatus(status);
-  if (status.found) {
-    showJavaModal(false);
-  } else if (fromModal) {
-    setMessage(document.getElementById("java-modal-message"), "Java 17 Temurin n'est toujours pas detecte.", true);
-  } else if (!javaModalDismissed) {
-    showJavaModal(true);
-  }
-  return status;
-}
-
 /* ---------- Mods optionnels de l'instance (dossier "mods-optional" sur le site) ---------- */
 let optionalModsRequest = 0;
 let optionalModsFor = null;
@@ -995,7 +962,6 @@ async function boot() {
     applyState(initial);
     startAutoRefresh();
     window.ys.getFriends?.().then(applyFriends).catch(() => {});
-    checkJava();
   } catch (error) {
     showMode("login");
     setMessage(els.authMessage, errorText(error), true);
@@ -1134,22 +1100,6 @@ function bindEvents() {
     navigator.clipboard?.writeText(els.launchLog.textContent).catch(() => {});
   });
   window.ys.onGameCrash?.(showCrash);
-
-  document.getElementById("java-install").addEventListener("click", () => window.ys.installJava());
-  document.getElementById("java-status-install").addEventListener("click", (event) => {
-    event.preventDefault();
-    window.ys.installJava();
-  });
-  document.getElementById("java-recheck").addEventListener("click", () => checkJava(true, true));
-  document.getElementById("java-later").addEventListener("click", () => {
-    javaModalDismissed = true;
-    showJavaModal(false);
-  });
-  window.ys.onJavaMissing?.((status) => {
-    renderJavaStatus(status);
-    javaModalDismissed = false;
-    showJavaModal(true);
-  });
 
   document.getElementById("jvm-args-reset").addEventListener("click", (event) => {
     event.preventDefault();

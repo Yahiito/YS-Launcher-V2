@@ -4,10 +4,14 @@ const Store = require("electron-store");
 const { Launch, Status } = require("minecraft-java-core");
 const { Client: DiscordClient } = require("@xhayper/discord-rpc");
 const { execFile } = require("child_process");
+const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const pkg = require("../../package.json");
+
+// Le launcher s'appelait "Y&S Launcher V2" : on garde son dossier de donnees (comptes, parametres).
+app.setPath("userData", path.join(app.getPath("appData"), "Y&S Launcher V2"));
 
 Store.initRenderer();
 
@@ -32,7 +36,7 @@ let presence = { state: "launcher", instance: "" };
 let presenceTimer = null;
 let presenceQuitSent = false;
 let lastFriends = { friends: [], updatedAt: 0, error: null };
-/* Discord Rich Presence : "Joue a Y&S Launcher" dans les menus, "Joue a Cobbleverse" en jeu. */
+/* Discord Rich Presence : "Joue a La Papeterie Launcher" dans les menus, "Joue a Cobbleverse" en jeu. */
 const discordClientId = String(pkg.ysLauncher.discordClientId || process.env.YS_DISCORD_CLIENT_ID || "").trim();
 const DISCORD_ICON_URL = `${webBaseUrl}/Images/icon.png`;
 const DISCORD_SITE_URL = `${webBaseUrl}/`;
@@ -460,23 +464,13 @@ function buildLaunchOptions() {
 }
 
 /*
- * Java 17 Temurin (Adoptium) : les arguments JVM par defaut (Shenandoah) marchent avec cette version.
- * Le launcher la cherche sur l'ordinateur, l'utilise pour les instances en Java 17,
- * et propose de l'installer si elle manque.
+ * Java par instance : sur le site, chaque instance choisit sa version de Java (8, 17, 21, 25 ou "auto").
+ * Au clic sur Jouer, le launcher cherche ce Java sur l'ordinateur (Temurin installe ou deja telecharge
+ * par le launcher). S'il manque, il telecharge Java Temurin (Adoptium) dans le dossier du jeu.
+ * Rien n'est telecharge a l'ouverture du launcher.
  */
 const SHENANDOAH_ARG = /shenandoah/i;
-let temurinCache = { checkedAt: 0, result: null };
-
-function temurinDownloadUrl() {
-  if (process.platform === "win32") {
-    return "https://api.adoptium.net/v3/installer/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse";
-  }
-  if (process.platform === "darwin") {
-    const arch = process.arch === "arm64" ? "aarch64" : "x64";
-    return `https://api.adoptium.net/v3/installer/latest/17/ga/mac/${arch}/jdk/hotspot/normal/eclipse`;
-  }
-  return "https://adoptium.net/fr/temurin/releases/?version=17&os=linux";
-}
+const JAVA_VERSIONS = [8, 17, 21, 25];
 
 function listDirs(dir) {
   try {
@@ -504,6 +498,18 @@ function javaHomeCandidates() {
   return [...new Set(homes)];
 }
 
+/* java (pour lire la version) ; sous Windows le jeu est lance avec javaw (sans fenetre console). */
+function javaBinIn(home) {
+  if (process.platform === "win32") return path.join(home, "bin", "java.exe");
+  const macHome = path.join(home, "Contents", "Home", "bin", "java");
+  return fs.existsSync(macHome) ? macHome : path.join(home, "bin", "java");
+}
+
+function launchBin(javaBin) {
+  const javaw = javaBin.replace(/java.exe$/i, "javaw.exe");
+  return javaw !== javaBin && fs.existsSync(javaw) ? javaw : javaBin;
+}
+
 function javaVersionInfo(javaBin) {
   return new Promise((resolve) => {
     execFile(javaBin, ["-XshowSettings:properties", "-version"], { timeout: 8000, windowsHide: true }, (error, stdout, stderr) => {
@@ -511,41 +517,148 @@ function javaVersionInfo(javaBin) {
       const version = text.match(/java\.version = (\S+)/)?.[1] || text.match(/version "([^"]+)"/)?.[1] || "";
       const vendor = text.match(/java\.vendor = (.+)/)?.[1] || "";
       const major = Number(version.startsWith("1.") ? version.split(".")[1] : version.split(/[.+-]/)[0]) || 0;
-      resolve(error && !version ? null : { version, vendor: vendor.trim(), major, temurin: /temurin|adoptium|eclipse/i.test(`${vendor} ${text}`) });
+      // Seulement les lignes du fabricant : le reste de la sortie contient le PATH (qui peut citer "Eclipse Adoptium").
+      const vendorLines = text.split(/\r?\n/).filter((line) => /java\.(vm\.)?vendor =|Runtime Environment/.test(line)).join(" ");
+      resolve(error && !version ? null : { version, vendor: vendor.trim(), major, temurin: /temurin|adoptium|eclipse/i.test(vendorLines) });
     });
   });
 }
 
-/* Renvoie { path, version } du Java 17 Temurin installe, ou null. Resultat garde 1 minute. */
-async function findTemurin17(force = false) {
-  if (!force && Date.now() - temurinCache.checkedAt < 60000) return temurinCache.result;
-  let result = null;
-  for (const home of javaHomeCandidates()) {
-    const javaBin = path.join(home, "bin", process.platform === "win32" ? "java.exe" : "java");
-    if (!fs.existsSync(javaBin)) continue;
-    const info = await javaVersionInfo(javaBin);
-    if (info && info.major === 17 && info.temurin) {
-      const javaw = path.join(home, "bin", "javaw.exe");
-      result = { path: process.platform === "win32" && fs.existsSync(javaw) ? javaw : javaBin, version: info.version };
-      break;
-    }
-  }
-  temurinCache = { checkedAt: Date.now(), result };
-  return result;
-}
-
-/* Minecraft 1.17 a 1.20.4 tourne avec Java 17. */
-function usesJava17(minecraftVersion) {
-  const match = String(minecraftVersion || "").match(/^1\.(\d+)(?:\.(\d+))?/);
-  if (!match) return false;
+/* "auto" : la version de Java demandee par Minecraft (1.16- : 8, 1.17-1.20.4 : 17, 1.20.5-1.21 : 21, 26+ : 25). */
+function javaMajorForMinecraft(minecraftVersion) {
+  const text = String(minecraftVersion || "");
+  const match = text.match(/^1\.(\d+)(?:\.(\d+))?/);
+  if (!match) return /^\d{2}\./.test(text) ? 25 : 21;
   const minor = Number(match[1]);
   const patch = Number(match[2] || 0);
-  return minor >= 17 && (minor < 20 || (minor === 20 && patch < 5));
+  if (minor <= 16) return 8;
+  if (minor < 20 || (minor === 20 && patch < 5)) return 17;
+  return 21;
 }
 
-async function javaStatus(force = false) {
-  const temurin = await findTemurin17(force);
-  return { found: Boolean(temurin), path: temurin?.path || null, version: temurin?.version || null, downloadUrl: temurinDownloadUrl() };
+function instanceJavaMajor(instance, minecraftVersion) {
+  const wanted = Number(instance?.java_version);
+  return JAVA_VERSIONS.includes(wanted) ? wanted : javaMajorForMinecraft(minecraftVersion);
+}
+
+function runtimeFolder(gameRoot, major) {
+  return path.join(gameRoot, "runtime", `temurin-${major}`);
+}
+
+/* Java de cette version deja present : d'abord celui telecharge par le launcher, puis un Temurin installe. */
+async function findJava(gameRoot, major) {
+  const homes = [runtimeFolder(gameRoot, major), ...javaHomeCandidates()];
+  for (const home of homes) {
+    const javaBin = javaBinIn(home);
+    if (!fs.existsSync(javaBin)) continue;
+    const info = await javaVersionInfo(javaBin);
+    if (info && info.major === major && (info.temurin || home === homes[0])) return { path: launchBin(javaBin), ...info };
+  }
+  return null;
+}
+
+function adoptiumPlatform() {
+  const osName = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "mac" : "linux";
+  const arch = process.arch === "arm64" ? "aarch64" : process.arch === "ia32" ? "x32" : "x64";
+  return { osName, arch };
+}
+
+/* Telecharge (avec verification SHA-256) et installe Java Temurin <major> dans le dossier du jeu. */
+async function downloadJava(gameRoot, major) {
+  const { osName, arch } = adoptiumPlatform();
+  const assets = await fetchJson(
+    `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${arch}&image_type=jre&os=${osName}&vendor=eclipse`,
+    { timeout: 20000 }
+  ).catch(() => null);
+  const pack = Array.isArray(assets) ? assets[0]?.binary?.package : null;
+  if (!pack?.link) throw new Error(`Java ${major} n'est pas disponible pour ce systeme.`);
+
+  const runtimeRoot = path.join(gameRoot, "runtime");
+  const archive = path.join(runtimeRoot, pack.name);
+  const tempDir = `${runtimeFolder(gameRoot, major)}.tmp`;
+  fs.mkdirSync(runtimeRoot, { recursive: true });
+  fs.rmSync(tempDir, { recursive: true, force: true });
+
+  const response = await fetch(pack.link);
+  if (!response.ok || !response.body) throw new Error(`Telechargement de Java ${major} impossible.`);
+  const total = Number(pack.size) || Number(response.headers.get("content-length")) || 0;
+  const hash = crypto.createHash("sha256");
+  const out = fs.createWriteStream(archive);
+  let done = 0;
+  let lastSent = 0;
+  try {
+    for await (const chunk of response.body) {
+      hash.update(chunk);
+      done += chunk.length;
+      if (!out.write(chunk)) await new Promise((resolve) => out.once("drain", resolve));
+      if (Date.now() - lastSent > 200) {
+        lastSent = Date.now();
+        sendGame("progress", `Telechargement de Java ${major} ${total ? Math.round((done / total) * 100) : 0}%`, { progress: done, size: total });
+      }
+    }
+  } finally {
+    await new Promise((resolve) => out.end(resolve));
+  }
+  if (pack.checksum && hash.digest("hex") !== String(pack.checksum).toLowerCase()) {
+    fs.rmSync(archive, { force: true });
+    throw new Error(`Java ${major} telecharge est corrompu, relance le jeu.`);
+  }
+
+  sendGame("extract", `Installation de Java ${major}...`, { indeterminate: true });
+  fs.mkdirSync(tempDir, { recursive: true });
+  // tar sait ouvrir les .zip (Windows 10+) et les .tar.gz (macOS, Linux).
+  const tarBin = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+  await new Promise((resolve, reject) => {
+    execFile(tarBin, ["-xf", archive, "-C", tempDir], { windowsHide: true, timeout: 300000 }, (error) =>
+      error ? reject(new Error(`Installation de Java ${major} impossible : ${error.message}`)) : resolve()
+    );
+  });
+  fs.rmSync(archive, { force: true });
+
+  // L'archive contient un seul dossier (jdk-17.0.x+y-jre) : il devient runtime/temurin-<major>.
+  const inner = listDirs(tempDir);
+  const finalDir = runtimeFolder(gameRoot, major);
+  fs.rmSync(finalDir, { recursive: true, force: true });
+  fs.renameSync(inner.length === 1 ? inner[0] : tempDir, finalDir);
+  fs.rmSync(tempDir, { recursive: true, force: true });
+  if (process.platform !== "win32") fs.chmodSync(javaBinIn(finalDir), 0o755);
+
+  const java = await findJava(gameRoot, major);
+  if (!java) throw new Error(`Java ${major} a ete telecharge mais ne demarre pas.`);
+  return java;
+}
+
+/* Verifie que Java accepte les arguments JVM (ex. Shenandoah absent de certaines versions). */
+function javaAcceptsArgs(javaBin, jvmArgs) {
+  const flags = jvmArgs.filter((arg) => arg.startsWith("-XX:"));
+  if (!flags.length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    // java.exe et pas javaw.exe : javaw affiche une boite d'erreur si un argument est refuse.
+    execFile(javaBin.replace(/javaw.exe$/i, "java.exe"), [...flags, "-version"], { timeout: 15000, windowsHide: true }, (error) => resolve(!error));
+  });
+}
+
+/* Choisit le Java du lancement (Java des parametres, sinon celui de l'instance, telecharge si absent). */
+async function prepareJava(instance, options, settings) {
+  if (settings.javaPath) {
+    options.java.path = settings.javaPath;
+    sendLog(`Java personnalise : ${settings.javaPath}`);
+  } else {
+    const major = instanceJavaMajor(instance, options.version);
+    sendGame("prepare", `Verification de Java ${major}...`, { indeterminate: true });
+    let java = await findJava(options.path, major);
+    if (!java) {
+      sendLog(`⬇  Java ${major} absent : telechargement de Java Temurin ${major}.`);
+      java = await downloadJava(options.path, major);
+    }
+    options.java.path = java.path;
+    sendLog(`Java ${java.version} (${java.vendor || "Temurin"}) : ${java.path}`);
+  }
+
+  if (options.JVM_ARGS.some((arg) => SHENANDOAH_ARG.test(arg)) && !(await javaAcceptsArgs(options.java.path, options.JVM_ARGS))) {
+    options.JVM_ARGS = options.JVM_ARGS.filter((arg) => !SHENANDOAH_ARG.test(arg));
+    sendLog("Ce Java ne gere pas Shenandoah : arguments Shenandoah ignores.");
+  }
 }
 
 /*
@@ -731,7 +844,7 @@ function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, re
   const summary = crashSummary(gameReports.join("\n") || log);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const report = [
-    "===== Y&S Launcher - rapport de crash =====",
+    "===== La Papeterie Launcher - rapport de crash =====",
     `Date : ${new Date().toLocaleString("fr-FR")}`,
     `Launcher : ${app.getVersion()}`,
     `Systeme : ${os.type()} ${os.release()} (${process.arch}), RAM ${Math.round(os.totalmem() / 1073741824)} Go`,
@@ -765,6 +878,9 @@ async function launchGame() {
   const { instance, options } = buildLaunchOptions();
   clearCachedSkins(options.path);
 
+  // 1. Java de l'instance (telecharge s'il manque), 2. mods a supprimer / a telecharger.
+  await prepareJava(instance, options, getSettings());
+
   // Fichiers de l'instance : mods optionnels choisis par le joueur, verification des autres mods.
   if (instance.url) {
     sendGame("prepare", "Verification des mods...", { indeterminate: true });
@@ -777,27 +893,6 @@ async function launchGame() {
     for (const name of removed) sendLog(`🗑  Mod supprime : ${name}`);
     for (const name of downloads) sendLog(`⬇  Mod a telecharger : ${name}`);
     sendLog(`Mods : ${downloads.length} a telecharger, ${removed.length} supprime(s), ${fileList.filter((file) => file.path.startsWith("mods/")).length} au total.`);
-  }
-
-  // Java : Temurin 17 pour les instances en Java 17 (sauf Java choisi a la main dans les parametres).
-  const launchSettings = getSettings();
-  let usingTemurin = false;
-  if (launchSettings.javaPath) {
-    const info = await javaVersionInfo(launchSettings.javaPath);
-    usingTemurin = Boolean(info && info.major === 17 && info.temurin);
-  } else if (usesJava17(options.version)) {
-    const temurin = await findTemurin17();
-    if (temurin) {
-      options.java.path = temurin.path;
-      usingTemurin = true;
-    } else {
-      send("java:missing", await javaStatus());
-    }
-  }
-  // Sans Temurin 17, les arguments Shenandoah empechent le jeu de demarrer : on les retire pour ce lancement.
-  if (!usingTemurin && options.JVM_ARGS.some((arg) => SHENANDOAH_ARG.test(arg))) {
-    options.JVM_ARGS = options.JVM_ARGS.filter((arg) => !SHENANDOAH_ARG.test(arg));
-    sendLog("Java 17 Temurin absent : arguments Shenandoah ignores.");
   }
 
   const launch = new Launch();
@@ -1042,7 +1137,7 @@ async function resolveWhitelistRequest(requestId, accept) {
 }
 
 /*
- * Presence sur La Papeterie : le launcher dit au site qu'il est ouvert ("Sur le Y&S Launcher")
+ * Presence sur La Papeterie : le launcher dit au site qu'il est ouvert ("Sur le launcher")
  * ou que le joueur est en jeu sur une instance ("En jeu sur X"). Le site renvoie la liste des amis
  * et ce qu'ils font, affichee dans le launcher.
  */
@@ -1109,7 +1204,7 @@ function discordActivity() {
       largeImageKey: background,
       largeImageText: discordGame.name,
       smallImageKey: DISCORD_ICON_URL,
-      smallImageText: "Y&S Launcher · La Papeterie",
+      smallImageText: "La Papeterie Launcher",
       buttons
     };
   }
@@ -1119,7 +1214,7 @@ function discordActivity() {
     state: "Choisit son serveur",
     startTimestamp: launcherStartedAt,
     largeImageKey: DISCORD_ICON_URL,
-    largeImageText: "Y&S Launcher · La Papeterie",
+    largeImageText: "La Papeterie Launcher",
     buttons
   };
 }
@@ -1348,7 +1443,6 @@ function setupIpc() {
 
   ipcMain.handle("skin:upload", (_, filePath) => uploadSkin(filePath));
   ipcMain.handle("game:launch", () => launchGame());
-  ipcMain.handle("java:status", (_, force) => javaStatus(Boolean(force)));
   // Ouvre un rapport de crash (seulement ceux du dossier du launcher) ou le dossier.
   ipcMain.handle("crash:open", (_, file) => {
     const folder = crashFolder(getGameRoot(lastRemoteState.config, getSettings()));
@@ -1361,7 +1455,6 @@ function setupIpc() {
     fs.mkdirSync(folder, { recursive: true });
     return shell.openPath(folder);
   });
-  ipcMain.handle("java:install", () => shell.openExternal(temurinDownloadUrl()));
   ipcMain.handle("mods:optional:list", (_, instanceName) => listOptionalMods(String(instanceName || "")));
   ipcMain.handle("mods:optional:set", (_, payload) => ({
     enabled: setOptionalChoice(String(payload?.instance || ""), String(payload?.file || ""), Boolean(payload?.enabled))

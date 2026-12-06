@@ -1,4 +1,4 @@
-# Y&S Launcher V2
+# La Papeterie Launcher
 
 Launcher Minecraft de **La Papeterie** (lapepterie.com). Il installe Minecraft, les mods et la configuration de chaque serveur, puis lance le jeu en un clic avec ton compte La Papeterie.
 
@@ -9,12 +9,12 @@ Disponible sur **Windows**, **macOS** et **Linux**.
 - **Un seul compte** : tu te connectes avec ton compte du site, et tu peux aussi créer un compte depuis le launcher.
 - **Serveurs** : chaque instance s'affiche avec sa version, son loader (Forge, Fabric, NeoForge…), son image et son statut en direct.
 - **Whitelist** : tu peux demander l'accès aux serveurs verrouillés, et les admins acceptent ou refusent les demandes directement dans le launcher.
-- **Amis** : tu vois tes amis La Papeterie et ce qu'ils font (*En jeu sur Cobbleverse*, *Sur le Y&S Launcher*, *En ligne*…). Le bouton **Rejoindre** sélectionne la même instance qu'eux.
+- **Amis** : tu vois tes amis La Papeterie et ce qu'ils font (*En jeu sur Cobbleverse*, *Sur le launcher*, *En ligne*…). Le bouton **Rejoindre** sélectionne la même instance qu'eux.
 - **Présence sur le site** : tant que le launcher est ouvert, tes amis voient sur le site que tu es sur le launcher ou en jeu.
 - **Skin** : aperçu en 3D et envoi d'un nouveau skin (PNG 64 × 64), le même sur le site et en jeu.
 - **Mods optionnels** : certains mods (comme Distant Horizons) sont proposés au lancement, et chacun choisit de les activer ou non. Tous les autres mods sont vérifiés : un mod qui n'est pas sur le serveur est retiré.
-- **Paramètres** : RAM, résolution, Java personnalisé, arguments JVM, téléchargements simultanés et comportement après le lancement.
-- **Statut Discord** : Discord affiche « Joue à Y&S Launcher » quand tu es dans les menus et « Joue à Cobbleverse » (ou l'instance lancée) quand tu es en jeu. Tu peux le désactiver dans les paramètres.
+- **Paramètres** : RAM, résolution, Java personnalisé (sinon Java de l'instance, téléchargé au lancement s'il manque), arguments JVM, téléchargements simultanés et comportement après le lancement.
+- **Statut Discord** : Discord affiche « Joue à La Papeterie Launcher » quand tu es dans les menus et « Joue à Cobbleverse » (ou l'instance lancée) quand tu es en jeu. Tu peux le désactiver dans les paramètres.
 - **Mises à jour automatiques** : le launcher se met à jour tout seul au démarrage.
 
 ## Installation
@@ -23,10 +23,10 @@ Télécharge la dernière version depuis la page **Launcher** de la section Mine
 
 | Système | Fichier |
 | --- | --- |
-| Windows 10 / 11 | `ys-launcher-v2-setup-<version>.exe` |
-| macOS Apple Silicon (M1 et plus récents) | `ys-launcher-v2-<version>-mac-arm64.dmg` |
-| macOS Intel | `ys-launcher-v2-<version>-mac-x64.dmg` |
-| Linux 64 bits | `ys-launcher-v2-<version>-linux-x86_64.AppImage` |
+| Windows 10 / 11 | `la-papeterie-launcher-setup-<version>.exe` |
+| macOS Apple Silicon (M1 et plus récents) | `la-papeterie-launcher-<version>-mac-arm64.dmg` |
+| macOS Intel | `la-papeterie-launcher-<version>-mac-x64.dmg` |
+| Linux 64 bits | `la-papeterie-launcher-<version>-linux-x86_64.AppImage` |
 
 **Windows** : si « Windows a protégé votre ordinateur » s'affiche, clique sur *Informations complémentaires* puis sur *Exécuter quand même*.
 
@@ -35,8 +35,8 @@ Télécharge la dernière version depuis la page **Launcher** de la section Mine
 **Linux** : rends l'AppImage exécutable, puis lance-la :
 
 ```bash
-chmod +x ys-launcher-v2-*-linux-x86_64.AppImage
-./ys-launcher-v2-*-linux-x86_64.AppImage
+chmod +x la-papeterie-launcher-*-linux-x86_64.AppImage
+./la-papeterie-launcher-*-linux-x86_64.AppImage
 ```
 
 Sur certaines distributions récentes, il faut installer FUSE 2 (`libfuse2` ou `libfuse2t64` sur Ubuntu et Debian).
