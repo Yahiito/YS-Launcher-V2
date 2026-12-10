@@ -13,6 +13,7 @@ Disponible sur **Windows**, **macOS** et **Linux**.
 - **Présence sur le site** : tant que le launcher est ouvert, tes amis voient sur le site que tu es sur le launcher ou en jeu.
 - **Skin** : aperçu en 3D et envoi d'un nouveau skin (PNG 64 × 64), le même sur le site et en jeu.
 - **Mods optionnels** : certains mods (comme Distant Horizons) sont proposés au lancement, et chacun choisit de les activer ou non. Tous les autres mods sont vérifiés : un mod qui n'est pas sur le serveur est retiré.
+- **Connexion sécurisée au serveur** : à chaque lancement, le launcher récupère un jeton signé par le site et le donne au jeu. Le serveur (mod La Papeterie - Accès) refuse les joueurs qui n'ont pas lancé le jeu depuis le launcher ou qui utilisent le pseudo d'un autre.
 - **Paramètres** : RAM, résolution, Java personnalisé (sinon Java de l'instance, téléchargé au lancement s'il manque), arguments JVM, téléchargements simultanés et comportement après le lancement.
 - **Statut Discord** : Discord affiche « Joue à La Papeterie Launcher » quand tu es dans les menus et « Joue à Cobbleverse » (ou l'instance lancée) quand tu es en jeu. Tu peux le désactiver dans les paramètres.
 - **Mises à jour automatiques** : le launcher se met à jour tout seul au démarrage.
