@@ -852,7 +852,7 @@ function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, re
     `Minecraft : ${options.version} · ${options.loader?.type || "vanilla"} ${options.loader?.build || ""}`.trim(),
     `Java : ${options.java?.path || "Java du launcher"}`,
     `Memoire : ${options.memory?.min} -> ${options.memory?.max}`,
-    `Arguments JVM : ${(options.JVM_ARGS || []).join(" ") || "(aucun)"}`,
+    `Arguments JVM : ${(options.JVM_ARGS || []).map((arg) => arg.startsWith("-Dlapapeterie.jeton=") ? "-Dlapapeterie.jeton=***" : arg).join(" ") || "(aucun)"}`,
     `Probleme : ${summary}`,
     "",
     `===== Mods (${mods.length}) =====`,
@@ -880,6 +880,19 @@ async function launchGame() {
 
   // 1. Java de l'instance (telecharge s'il manque), 2. mods a supprimer / a telecharger.
   await prepareJava(instance, options, getSettings());
+
+  // Jeton de connexion au serveur (mod La Papeterie - Acces) : prouve que le jeu vient du launcher.
+  try {
+    sendGame("prepare", "Connexion au serveur La Papeterie...", { indeterminate: true });
+    const data = await fetchJson(`${webBaseUrl}/join_token.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify(accountCredentials(getSelectedAccount()))
+    });
+    if (data?.token) options.JVM_ARGS.push(`-Dlapapeterie.jeton=${data.token}`);
+  } catch (error) {
+    sendLog(`⚠  Jeton de connexion indisponible (${error.message}) : le serveur refusera la connexion, le solo reste possible.`);
+  }
 
   // Fichiers de l'instance : mods optionnels choisis par le joueur, verification des autres mods.
   if (instance.url) {

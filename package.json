@@ -1,7 +1,7 @@
 {
   "name": "ys-launcher-v2",
   "productName": "La Papeterie Launcher",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "description": "Launcher Minecraft de La Papeterie",
   "main": "src/main/main.js",
   "author": {
