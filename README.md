@@ -20,7 +20,7 @@ Disponible sur **Windows**, **macOS** et **Linux**.
 
 ## Installation
 
-Télécharge la dernière version depuis la page **Launcher** de la section Minecraft du site lapepterie.com, ou depuis les [Releases de ce dépôt](https://github.com/La-Papeterie/YS-Launcher-V2/releases/latest).
+Télécharge la dernière version depuis la page **Launcher** de la section Minecraft du site lapepterie.com, ou depuis les [Releases de ce dépôt](https://github.com/Yahiito/YS-Launcher-V2/releases/latest).
 
 | Système | Fichier |
 | --- | --- |
