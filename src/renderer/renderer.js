@@ -594,13 +594,15 @@ function renderOptionalMods(mods) {
   updateOptionalModsHead();
 }
 
-/* Compteur et boutons "Tout cocher" / "Tout decocher". */
+/* Compteur, boutons "Tout cocher" / "Tout decocher", et blocage pendant le lancement. */
 function updateOptionalModsHead() {
   const inputs = [...document.querySelectorAll("[data-optional-mod]")];
   const checked = inputs.filter((input) => input.checked).length;
   document.getElementById("optional-mods-count").textContent = `${checked}/${inputs.length}`;
-  document.getElementById("optional-mods-all").disabled = checked === inputs.length;
-  document.getElementById("optional-mods-none").disabled = checked === 0;
+  for (const input of inputs) input.disabled = launchInProgress;
+  document.getElementById("optional-mods-list").classList.toggle("is-locked", launchInProgress);
+  document.getElementById("optional-mods-all").disabled = launchInProgress || checked === inputs.length;
+  document.getElementById("optional-mods-none").disabled = launchInProgress || checked === 0;
 }
 
 async function setAllOptionalMods(enabled) {
@@ -614,6 +616,12 @@ async function setAllOptionalMods(enabled) {
 
 let optionalModsLoading = false;
 let launchInProgress = false;
+
+/* Pendant le lancement (et tant que le jeu tourne), les mods ne peuvent plus etre changes. */
+function setLaunchInProgress(running) {
+  launchInProgress = running;
+  updateOptionalModsHead();
+}
 
 /* Pendant le chargement : roue de chargement et bouton Jouer bloque (on choisit ses mods avant de lancer). */
 function setOptionalModsLoading(loading) {
@@ -1205,7 +1213,7 @@ function bindEvents() {
     }
 
     els.play.disabled = true;
-    launchInProgress = true;
+    setLaunchInProgress(true);
     els.launchLog.textContent = "";
     showCrash(null);
     if (settingsDirty) await saveSettingsForm(true);
@@ -1315,7 +1323,7 @@ function handleLaunchEvent(event) {
   if (event.line) appendConsole(event.line);
 
   if (event.type === "error" || event.type === "close") {
-    launchInProgress = false;
+    setLaunchInProgress(false);
     els.play.disabled = optionalModsLoading;
     els.launchProgress.value = 0;
   }

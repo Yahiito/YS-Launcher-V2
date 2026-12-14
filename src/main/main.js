@@ -685,6 +685,7 @@ function optionalModFiles(files) {
 const VERSION_WORD = /^(?:[a-z]?\d+\.\d|(?:v|mc)\d)/i;
 const PLATFORM_WORD = /^(?:fabric|forge|neoforge|quilt|mc|client|server|universal|all)$/i;
 const JOINED_NAMES = /^(?:OptiFine|JourneyMap|AppleSkin)$/i;
+const ACRONYMS = /^(?:api|jei|rei|emi|hud|gui|fps)$/i;
 
 /* Nom du mod sans version ni loader : "DistantHorizons-2.3.0-b-1.21.1-fabric.jar" -> "Distant Horizons". */
 function modDisplayName(file) {
@@ -696,7 +697,7 @@ function modDisplayName(file) {
   while (name.length > 1 && PLATFORM_WORD.test(name[name.length - 1])) name.pop();
   return name
     .map((word) => (JOINED_NAMES.test(word) ? word : word.replace(/([a-z])([A-Z])/g, "$1 $2")))
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word) => (ACRONYMS.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
     .join(" ") || base;
 }
 

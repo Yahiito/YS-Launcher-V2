@@ -1305,33 +1305,6 @@ progress {
   font-weight: 700;
 }
 
-.optional-mods-head small {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.optional-mods-toggle {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: #dfe4ee;
-  background: rgba(15, 19, 29, 0.75);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.optional-mods-toggle:hover {
-  border-color: #66718b;
-}
-
-.optional-mods.is-open .chevron {
-  transform: rotate(180deg);
-}
-
 .optional-mods-actions {
   display: flex;
   gap: 14px;
@@ -1368,6 +1341,12 @@ progress {
   background: var(--panel);
   cursor: pointer;
   transition: border-color 0.15s, background-color 0.15s;
+}
+
+.optional-mods-list.is-locked .optional-mod {
+  opacity: 0.55;
+  cursor: default;
+  pointer-events: none;
 }
 
 .optional-mod:hover {
