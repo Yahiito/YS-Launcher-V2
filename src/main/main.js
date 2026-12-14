@@ -663,7 +663,7 @@ async function prepareJava(instance, options, settings) {
 
 /*
  * Mods optionnels : sur le site, les mods places dans le dossier "mods-optional" de l'instance
- * sont proposes au joueur (desactives par defaut). Ceux qu'il active sont installes dans "mods".
+ * sont proposes au joueur (coches par defaut). Ceux qu'il laisse coches sont installes dans "mods".
  * Tous les autres mods sont verifies : un mod qui n'est pas sur le serveur est supprime du dossier "mods".
  */
 const OPTIONAL_MODS_DIR = "mods-optional/";
@@ -682,49 +682,70 @@ function optionalModFiles(files) {
     .map((file) => ({ ...file, file: path.posix.basename(file.path) }));
 }
 
-function getOptionalChoices(instanceName) {
-  const all = store.get("optionalMods") || {};
-  return Array.isArray(all[instanceName]) ? all[instanceName] : [];
+const VERSION_WORD = /^(?:[a-z]?\d+\.\d|(?:v|mc)\d)/i;
+const PLATFORM_WORD = /^(?:fabric|forge|neoforge|quilt|mc|client|server|universal|all)$/i;
+const JOINED_NAMES = /^(?:OptiFine|JourneyMap|AppleSkin)$/i;
+
+/* Nom du mod sans version ni loader : "DistantHorizons-2.3.0-b-1.21.1-fabric.jar" -> "Distant Horizons". */
+function modDisplayName(file) {
+  const base = file.replace(MOD_FILE_PATTERN, "");
+  const words = base.replace(/\[[^\]]*\]|\([^)]*\)/g, " ").split(/[\s_+-]+/).filter(Boolean);
+  // La version commence au premier mot qui y ressemble (jamais le tout premier : "3dskinlayers").
+  const version = words.findIndex((word, index) => index > 0 && VERSION_WORD.test(word));
+  const name = version > 0 ? words.slice(0, version) : words;
+  while (name.length > 1 && PLATFORM_WORD.test(name[name.length - 1])) name.pop();
+  return name
+    .map((word) => (JOINED_NAMES.test(word) ? word : word.replace(/([a-z])([A-Z])/g, "$1 $2")))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ") || base;
+}
+
+/*
+ * On retient les mods decoches (tous les autres sont actives), par nom sans version :
+ * le choix du joueur reste apres une mise a jour du mod sur le serveur.
+ */
+function modKey(file) {
+  return modDisplayName(file).toLowerCase();
+}
+
+function getDisabledMods(instanceName) {
+  const all = store.get("optionalModsOff") || {};
+  return new Set(Array.isArray(all[instanceName]) ? all[instanceName] : []);
 }
 
 function setOptionalChoice(instanceName, file, enabled) {
-  const all = store.get("optionalMods") || {};
-  const current = new Set(Array.isArray(all[instanceName]) ? all[instanceName] : []);
-  if (enabled) current.add(file);
-  else current.delete(file);
-  all[instanceName] = [...current];
-  store.set("optionalMods", all);
+  const all = store.get("optionalModsOff") || {};
+  const disabled = getDisabledMods(instanceName);
+  if (enabled) disabled.delete(modKey(file));
+  else disabled.add(modKey(file));
+  all[instanceName] = [...disabled];
+  store.set("optionalModsOff", all);
   return all[instanceName];
-}
-
-/* Nom lisible : "DistantHorizons-2.3.0-b-1.21.1-fabric.jar" -> "DistantHorizons 2.3.0 b 1.21.1 fabric". */
-function modDisplayName(file) {
-  return file.replace(MOD_FILE_PATTERN, "").replace(/[_-]+/g, " ").trim();
 }
 
 async function listOptionalMods(instanceName) {
   const instance = lastRemoteState.instances.find((item) => item.name === instanceName);
   if (!instance) return { mods: [] };
   const files = await fetchInstanceFiles(instance);
-  const enabled = new Set(getOptionalChoices(instance.name));
+  const disabled = getDisabledMods(instance.name);
   return {
     mods: optionalModFiles(files).map((mod) => ({
       file: mod.file,
       name: modDisplayName(mod.file),
       size: Number(mod.size) || 0,
-      enabled: enabled.has(mod.file)
+      enabled: !disabled.has(modKey(mod.file))
     }))
   };
 }
 
 /* Liste des fichiers donnee au lanceur : mods optionnels actives deplaces dans "mods", les autres retires. */
 function buildInstanceFileList(files, instanceName) {
-  const enabled = new Set(getOptionalChoices(instanceName));
+  const disabled = getDisabledMods(instanceName);
   const list = [];
   for (const file of files) {
     if (file.path.startsWith(OPTIONAL_MODS_DIR)) {
       const name = path.posix.basename(file.path);
-      if (MOD_FILE_PATTERN.test(name) && enabled.has(name)) list.push({ ...file, path: `mods/${name}` });
+      if (MOD_FILE_PATTERN.test(name) && !disabled.has(modKey(name))) list.push({ ...file, path: `mods/${name}` });
       continue;
     }
     list.push(file);

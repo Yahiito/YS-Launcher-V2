@@ -583,14 +583,33 @@ function renderOptionalMods(mods) {
   const list = document.getElementById("optional-mods-list");
   box.classList.toggle("hidden", !mods.length);
   if (!mods.length) return;
-  const enabled = mods.filter((mod) => mod.enabled).length;
-  document.getElementById("optional-mods-count").textContent = `${enabled}/${mods.length}`;
   list.innerHTML = mods.map((mod) => `
-    <label class="optional-mod">
+    <label class="optional-mod" title="${escapeHtml(mod.file)}">
       <input type="checkbox" data-optional-mod="${escapeHtml(mod.file)}"${mod.enabled ? " checked" : ""}>
-      <span title="${escapeHtml(mod.file)}">${escapeHtml(mod.name)}</span>
-      <small>${escapeHtml(formatSize(mod.size))}</small>
+      <span class="optional-mod-text">
+        <span class="optional-mod-name">${escapeHtml(mod.name)}</span>
+        <small>${escapeHtml(formatSize(mod.size))}</small>
+      </span>
     </label>`).join("");
+  updateOptionalModsHead();
+}
+
+/* Compteur et boutons "Tout cocher" / "Tout decocher". */
+function updateOptionalModsHead() {
+  const inputs = [...document.querySelectorAll("[data-optional-mod]")];
+  const checked = inputs.filter((input) => input.checked).length;
+  document.getElementById("optional-mods-count").textContent = `${checked}/${inputs.length}`;
+  document.getElementById("optional-mods-all").disabled = checked === inputs.length;
+  document.getElementById("optional-mods-none").disabled = checked === 0;
+}
+
+async function setAllOptionalMods(enabled) {
+  const instance = selectedInstance();
+  if (!instance) return;
+  const changed = [...document.querySelectorAll("[data-optional-mod]")].filter((input) => input.checked !== enabled);
+  for (const input of changed) input.checked = enabled;
+  updateOptionalModsHead();
+  await Promise.all(changed.map((input) => window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, enabled)));
 }
 
 let optionalModsLoading = false;
@@ -1112,9 +1131,10 @@ function bindEvents() {
     const instance = selectedInstance();
     if (!input || !instance) return;
     await window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, input.checked);
-    const inputs = [...document.querySelectorAll("[data-optional-mod]")];
-    document.getElementById("optional-mods-count").textContent = `${inputs.filter((item) => item.checked).length}/${inputs.length}`;
+    updateOptionalModsHead();
   });
+  document.getElementById("optional-mods-all").addEventListener("click", () => setAllOptionalMods(true));
+  document.getElementById("optional-mods-none").addEventListener("click", () => setAllOptionalMods(false));
 
   els.instanceSelect.addEventListener("change", async () => {
     state.selectedInstance = els.instanceSelect.value;
