@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, nativeImage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const Store = require("electron-store");
 const { Launch, Status } = require("minecraft-java-core");
@@ -795,6 +795,67 @@ function modsToDownload(instanceRoot, fileList) {
   return missing;
 }
 
+/* ---------- Fenetre du jeu ---------- */
+
+/* Vrai si FancyMenu gere l'icone de la fenetre (ou n'a pas encore ses reglages : on le laisse faire). */
+function usesFancyMenuIcon(instanceRoot, fileList) {
+  let mods = fileList.filter((file) => file.path.startsWith("mods/")).map((file) => path.posix.basename(file.path));
+  if (!mods.length) {
+    try {
+      mods = fs.readdirSync(path.join(instanceRoot, "mods"));
+    } catch {
+      mods = [];
+    }
+  }
+  if (!mods.some((name) => /^fancymenu.*\.jar$/i.test(name))) return false;
+  try {
+    const options = fs.readFileSync(path.join(instanceRoot, "config", "fancymenu", "options.txt"), "utf8");
+    return /show_custom_window_icon\s*=\s*'true'/.test(options);
+  } catch {
+    return true;
+  }
+}
+
+/* Icone du launcher en pixels RGBA, un fichier par taille (Java ne peut pas la lire dans l'application). */
+function writeWindowIcons(folder) {
+  fs.mkdirSync(folder, { recursive: true });
+  const icon = nativeImage.createFromPath(path.join(__dirname, "../renderer/assets/icon.png"));
+  for (const size of [16, 32, 48, 256]) {
+    const pixels = icon.resize({ width: size, height: size, quality: "best" }).toBitmap();
+    for (let i = 0; i < pixels.length; i += 4) {
+      [pixels[i], pixels[i + 2]] = [pixels[i + 2], pixels[i]]; // BGRA -> RGBA
+    }
+    fs.writeFileSync(path.join(folder, `${size}.rgba`), pixels);
+  }
+}
+
+/*
+ * Titre "La Papeterie - <instance>" et icone du launcher, par l'agent Java src/agent/fenetre.jar (sources : agent/).
+ * Un titre ou une icone regles avec FancyMenu restent prioritaires.
+ */
+function gameWindowArgs(instance, gameRoot, fileList) {
+  try {
+    const folder = path.join(gameRoot, "launcher");
+    fs.mkdirSync(folder, { recursive: true });
+    const jar = path.join(folder, "fenetre.jar");
+    try {
+      fs.writeFileSync(jar, fs.readFileSync(path.join(__dirname, "../agent/fenetre.jar")));
+    } catch (error) {
+      if (!fs.existsSync(jar)) throw error; // sinon : deja utilise par un jeu ouvert
+    }
+    const args = [`-javaagent:${jar}`, `-Dlapapeterie.titre=La Papeterie - ${instance.status?.nameServer || instance.name}`];
+    if (!usesFancyMenuIcon(path.join(gameRoot, "instances", instance.name), fileList)) {
+      const icons = path.join(folder, "icones");
+      writeWindowIcons(icons);
+      args.push(`-Dlapapeterie.icones=${icons}`);
+    }
+    return args;
+  } catch (error) {
+    sendLog(`⚠  Titre et icone de la fenetre non personnalises : ${error.message}`);
+    return [];
+  }
+}
+
 /* ---------- Rapports de crash ---------- */
 const CRASH_PATTERNS = [
   /---- Minecraft Crash Report ----/,
@@ -917,10 +978,12 @@ async function launchGame() {
   }
 
   // Fichiers de l'instance : mods optionnels choisis par le joueur, verification des autres mods.
+  let instanceFiles = [];
   if (instance.url) {
     sendGame("prepare", "Verification des mods...", { indeterminate: true });
     const files = await fetchInstanceFiles(instance);
     const fileList = buildInstanceFileList(files, instance.name);
+    instanceFiles = fileList;
     options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
     const instanceRoot = path.join(options.path, "instances", instance.name);
     const removed = cleanModsFolder(instanceRoot, fileList);
@@ -929,6 +992,8 @@ async function launchGame() {
     for (const name of downloads) sendLog(`⬇  Mod a telecharger : ${name}`);
     sendLog(`Mods : ${downloads.length} a telecharger, ${removed.length} supprime(s), ${fileList.filter((file) => file.path.startsWith("mods/")).length} au total.`);
   }
+
+  options.JVM_ARGS.push(...gameWindowArgs(instance, options.path, instanceFiles));
 
   const launch = new Launch();
   const settings = getSettings();
