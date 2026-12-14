@@ -32,6 +32,8 @@ let lastUpdateEvent = {
   time: Date.now()
 };
 const PRESENCE_INTERVAL_MS = 60000;
+const UPDATE_CHECK_INTERVAL_MS = 10 * 60000;
+let updateReady = false; // mise a jour telechargee pendant que le launcher etait ouvert
 let presence = { state: "launcher", instance: "" };
 let presenceTimer = null;
 let presenceQuitSent = false;
@@ -1533,6 +1535,12 @@ function setupIpc() {
     return saved;
   });
   ipcMain.handle("update:latest", () => lastUpdateEvent);
+  ipcMain.handle("update:install", () => {
+    if (!updateReady || launchRunning) return false;
+    presenceQuitSent = true; // installation : on ne retarde pas la fermeture
+    autoUpdater.quitAndInstall(true, true);
+    return true;
+  });
 
   ipcMain.handle("server:status", async (_, status) => {
     if (!status?.ip) return { online: false, players: 0, ms: 0 };
@@ -1595,19 +1603,29 @@ function setupUpdater() {
 
   startupUpdatePromise = startupUpdate.promise;
 
-  autoUpdater.on("checking-for-update", () => sendUpdate("checking", "Recherche de mise a jour..."));
+  autoUpdater.on("checking-for-update", () => {
+    if (!finishedStartupCheck) sendUpdate("checking", "Recherche de mise a jour...");
+  });
   autoUpdater.on("update-available", (info) => sendUpdate("available", "Mise a jour disponible. Telechargement...", { info }));
   autoUpdater.on("update-not-available", () => {
+    if (finishedStartupCheck) return;
     sendUpdate("none", "Launcher a jour.");
     finishStartupUpdate({ updateAvailable: false });
   });
   autoUpdater.on("download-progress", (progress) => sendUpdate("progress", "Telechargement de la mise a jour...", { progress }));
   autoUpdater.on("update-downloaded", (info) => {
+    // Launcher deja ouvert : on ne le redemarre pas sans prevenir.
+    if (finishedStartupCheck) {
+      updateReady = true;
+      sendUpdate("ready", `Nouvelle mise a jour (${info.version}) !`, { info });
+      return;
+    }
     sendUpdate("downloaded", "Mise a jour prete. Installation...", { info });
     presenceQuitSent = true; // installation : on ne retarde pas la fermeture
     setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500);
   });
   autoUpdater.on("error", (error) => {
+    if (finishedStartupCheck) return; // pas de reseau : nouvel essai a la prochaine verification
     sendUpdate("error", error?.message || "Erreur de mise a jour.");
     finishStartupUpdate({ updateAvailable: false, error: error?.message || "Erreur de mise a jour." });
   });
@@ -1618,7 +1636,12 @@ function setupUpdater() {
     return;
   }
 
+  setInterval(() => {
+    if (finishedStartupCheck && !updateReady) autoUpdater.checkForUpdates().catch(() => {});
+  }, UPDATE_CHECK_INTERVAL_MS);
+
   autoUpdater.checkForUpdates().catch((error) => {
+    if (finishedStartupCheck) return;
     sendUpdate("error", error?.message || "Verification de mise a jour impossible.");
     finishStartupUpdate({ updateAvailable: false, error: error?.message || "Verification de mise a jour impossible." });
   });

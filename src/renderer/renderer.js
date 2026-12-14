@@ -620,6 +620,7 @@ let launchInProgress = false;
 /* Pendant le lancement (et tant que le jeu tourne), les mods ne peuvent plus etre changes. */
 function setLaunchInProgress(running) {
   launchInProgress = running;
+  document.getElementById("update-install").disabled = running;
   updateOptionalModsHead();
 }
 
@@ -1141,6 +1142,7 @@ function bindEvents() {
     await window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, input.checked);
     updateOptionalModsHead();
   });
+  document.getElementById("update-install").addEventListener("click", () => window.ys.installUpdate());
   document.getElementById("optional-mods-all").addEventListener("click", () => setAllOptionalMods(true));
   document.getElementById("optional-mods-none").addEventListener("click", () => setAllOptionalMods(false));
 
@@ -1332,6 +1334,7 @@ function handleLaunchEvent(event) {
 function handleUpdateEvent(event) {
   const message = event.message || "";
   els.updateStatus.textContent = message;
+  if (event.type === "ready") document.getElementById("update-install").classList.remove("hidden");
   if (els.startupStatus) {
     els.startupStatus.textContent = message;
   }

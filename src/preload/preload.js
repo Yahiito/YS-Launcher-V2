@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("ys", {
   launch: () => ipcRenderer.invoke("game:launch"),
   cancelLaunch: () => ipcRenderer.invoke("game:cancel"),
   getLatestUpdateEvent: () => ipcRenderer.invoke("update:latest"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
   getFriends: (refresh = false) => ipcRenderer.invoke("friends:get", refresh),
   social: (payload) => ipcRenderer.invoke("social:call", payload),
   openExternal: (url) => ipcRenderer.invoke("shell:open", url),
