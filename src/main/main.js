@@ -1056,7 +1056,8 @@ async function uploadSkin(filePath) {
 
   const bytes = fs.readFileSync(selectedPath);
   const form = new FormData();
-  form.append("username", account.name);
+  // Le site verifie le compte avant de changer son skin.
+  for (const [key, value] of Object.entries(accountCredentials(account))) form.append(key, value);
   form.append("skin", new Blob([bytes], { type: "image/png" }), path.basename(selectedPath));
 
   const response = await fetch(`${webBaseUrl}/upload_skin.php`, {
