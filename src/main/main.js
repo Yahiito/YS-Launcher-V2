@@ -901,6 +901,11 @@ function crashSummary(text) {
   return (error || "Le jeu s'est ferme de facon inattendue.").trim().slice(0, 300);
 }
 
+/* Le jeton de connexion ne doit apparaitre ni dans la console ni dans les rapports de crash (que l on partage). */
+function hideToken(text) {
+  return String(text).replace(/(-Dlapapeterie\.jeton=)[^\s"']+/g, "$1***");
+}
+
 /* Ecrit un rapport complet (infos, mods, arguments, fin du journal, rapports du jeu). Renvoie { file, summary } ou null. */
 function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, reason }) {
   const instanceRoot = path.join(gameRoot, "instances", instance.name);
@@ -935,7 +940,7 @@ function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, re
     `Minecraft : ${options.version} · ${options.loader?.type || "vanilla"} ${options.loader?.build || ""}`.trim(),
     `Java : ${options.java?.path || "Java du launcher"}`,
     `Memoire : ${options.memory?.min} -> ${options.memory?.max}`,
-    `Arguments JVM : ${(options.JVM_ARGS || []).map((arg) => arg.startsWith("-Dlapapeterie.jeton=") ? "-Dlapapeterie.jeton=***" : arg).join(" ") || "(aucun)"}`,
+    `Arguments JVM : ${(options.JVM_ARGS || []).join(" ") || "(aucun)"}`,
     `Probleme : ${summary}`,
     "",
     `===== Mods (${mods.length}) =====`,
@@ -950,7 +955,7 @@ function writeCrashReport({ gameRoot, instance, options, logLines, startedAt, re
   const folder = crashFolder(gameRoot);
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, `crash-${instance.name.replace(/[^\w.-]+/g, "_")}-${stamp}.txt`);
-  fs.writeFileSync(file, report, "utf8");
+  fs.writeFileSync(file, hideToken(report), "utf8");
   return { file, summary };
 }
 
@@ -1047,7 +1052,7 @@ async function launchGame() {
 
   let playingAnnounced = false;
   launch.on("data", (line) => {
-    const text = String(line || "");
+    const text = hideToken(line || "");
     for (const part of text.split(/\r?\n/)) {
       if (part.trim()) logLines.push(part);
     }
