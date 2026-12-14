@@ -1605,7 +1605,7 @@ function setupUpdater() {
   autoUpdater.on("update-downloaded", (info) => {
     sendUpdate("downloaded", "Mise a jour prete. Installation...", { info });
     presenceQuitSent = true; // installation : on ne retarde pas la fermeture
-    setTimeout(() => autoUpdater.quitAndInstall(false, true), 1500);
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500);
   });
   autoUpdater.on("error", (error) => {
     sendUpdate("error", error?.message || "Erreur de mise a jour.");
