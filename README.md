@@ -17,7 +17,7 @@ Disponible sur **Windows**, **macOS** et **Linux**.
 - **Fenêtre du jeu** : elle s’appelle « La Papeterie - nom de l’instance » et porte l’icône du launcher, sauf si le pack règle son propre titre ou sa propre icône avec FancyMenu.
 - **Paramètres** : RAM, résolution, Java personnalisé (sinon Java de l'instance, téléchargé au lancement s'il manque), arguments JVM, téléchargements simultanés et comportement après le lancement.
 - **Statut Discord** : Discord affiche « Joue à La Papeterie Launcher » quand tu es dans les menus et « Joue à Cobbleverse » (ou l'instance lancée) quand tu es en jeu. Tu peux le désactiver dans les paramètres.
-- **Mises à jour automatiques** : le launcher se met à jour tout seul au démarrage.
+- **Mises à jour automatiques** : le launcher se met à jour tout seul au démarrage, sans repasser par les pages de l’installeur, au même endroit et avec tes paramètres (sous Windows, une demande d’autorisation peut apparaître s’il est installé pour tous les utilisateurs).
 
 ## Installation
 
