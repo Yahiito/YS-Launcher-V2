@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, ipcMain, shell, dialog, nativeImage } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { CancellationToken } = require("builder-util-runtime");
 const Store = require("electron-store");
 const { Launch, Status } = require("minecraft-java-core");
 const { Client: DiscordClient } = require("@xhayper/discord-rpc");
@@ -33,6 +34,10 @@ let lastUpdateEvent = {
 };
 const PRESENCE_INTERVAL_MS = 60000;
 const UPDATE_CHECK_INTERVAL_MS = 10 * 60000;
+const UPDATE_CHECK_TIMEOUT_MS = 30000; // GitHub ne repond pas
+const UPDATE_STALL_MS = 60000; // telechargement sans aucun octet recu
+const UPDATE_RESTART_DELAY_MS = 2500; // le temps de lire "Installation..." avant la fermeture
+const UPDATE_FAILED = "Mise à jour impossible pour le moment. Le launcher démarre quand même.";
 let updateReady = false; // mise a jour telechargee pendant que le launcher etait ouvert
 let presence = { state: "launcher", instance: "" };
 let presenceTimer = null;
@@ -1538,7 +1543,7 @@ function setupIpc() {
   ipcMain.handle("update:install", () => {
     if (!updateReady || launchRunning) return false;
     presenceQuitSent = true; // installation : on ne retarde pas la fermeture
-    autoUpdater.quitAndInstall(true, true);
+    autoUpdater.quitAndInstall(false, true);
     return true;
   });
 
@@ -1589,11 +1594,13 @@ function setupIpc() {
 }
 
 function setupUpdater() {
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false; // telechargement lance plus bas, avec surveillance
   autoUpdater.autoInstallOnAppQuit = true;
 
   const startupUpdate = createDeferred();
   let finishedStartupCheck = false;
+  let downloadToken = null;
+  let watchdog = null;
 
   function finishStartupUpdate(payload = {}) {
     if (finishedStartupCheck) return;
@@ -1603,32 +1610,64 @@ function setupUpdater() {
 
   startupUpdatePromise = startupUpdate.promise;
 
+  function stopWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = null;
+  }
+
+  /* Si plus rien n'arrive pendant `ms`, on abandonne : le launcher ne reste jamais bloque sur la mise a jour. */
+  function watch(ms) {
+    stopWatchdog();
+    watchdog = setTimeout(() => {
+      downloadToken?.cancel();
+      giveUp("delai depasse");
+    }, ms);
+  }
+
+  /* Echec : au demarrage on previent et le launcher s'ouvre quand meme ; ouvert, on reessaie au prochain controle. */
+  function giveUp(reason) {
+    stopWatchdog();
+    downloadToken = null;
+    if (finishedStartupCheck) return;
+    sendUpdate("error", UPDATE_FAILED, { reason });
+    finishStartupUpdate({ updateAvailable: false, error: reason });
+  }
+
   autoUpdater.on("checking-for-update", () => {
     if (!finishedStartupCheck) sendUpdate("checking", "Recherche de mise a jour...");
   });
-  autoUpdater.on("update-available", (info) => sendUpdate("available", "Mise a jour disponible. Telechargement...", { info }));
+  autoUpdater.on("update-available", (info) => {
+    if (downloadToken) return; // deja en cours de telechargement
+    sendUpdate("available", `Mise a jour ${info?.version || ""} disponible...`.replace("  ", " "), { info });
+    downloadToken = new CancellationToken();
+    watch(UPDATE_STALL_MS);
+    autoUpdater.downloadUpdate(downloadToken).catch((error) => giveUp(error?.message || "telechargement impossible"));
+  });
   autoUpdater.on("update-not-available", () => {
+    stopWatchdog();
     if (finishedStartupCheck) return;
     sendUpdate("none", "Launcher a jour.");
     finishStartupUpdate({ updateAvailable: false });
   });
-  autoUpdater.on("download-progress", (progress) => sendUpdate("progress", "Telechargement de la mise a jour...", { progress }));
+  autoUpdater.on("download-progress", (progress) => {
+    watch(UPDATE_STALL_MS);
+    sendUpdate("progress", "Telechargement de la mise a jour...", { progress });
+  });
   autoUpdater.on("update-downloaded", (info) => {
+    stopWatchdog();
+    downloadToken = null;
     // Launcher deja ouvert : on ne le redemarre pas sans prevenir.
     if (finishedStartupCheck) {
       updateReady = true;
       sendUpdate("ready", `Nouvelle mise a jour (${info.version}) !`, { info });
       return;
     }
-    sendUpdate("downloaded", "Mise a jour prete. Installation...", { info });
+    sendUpdate("downloaded", "Installation de la mise a jour...", { info });
     presenceQuitSent = true; // installation : on ne retarde pas la fermeture
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 1500);
+    // Pas d'installation muette : l'installeur affiche une petite fenetre de progression puis rouvre le launcher.
+    setTimeout(() => autoUpdater.quitAndInstall(false, true), UPDATE_RESTART_DELAY_MS);
   });
-  autoUpdater.on("error", (error) => {
-    if (finishedStartupCheck) return; // pas de reseau : nouvel essai a la prochaine verification
-    sendUpdate("error", error?.message || "Erreur de mise a jour.");
-    finishStartupUpdate({ updateAvailable: false, error: error?.message || "Erreur de mise a jour." });
-  });
+  autoUpdater.on("error", (error) => giveUp(error?.message || "erreur de mise a jour"));
 
   if (isDev) {
     sendUpdate("none", "Mode developpement : verification ignoree.");
@@ -1640,11 +1679,8 @@ function setupUpdater() {
     if (finishedStartupCheck && !updateReady) autoUpdater.checkForUpdates().catch(() => {});
   }, UPDATE_CHECK_INTERVAL_MS);
 
-  autoUpdater.checkForUpdates().catch((error) => {
-    if (finishedStartupCheck) return;
-    sendUpdate("error", error?.message || "Verification de mise a jour impossible.");
-    finishStartupUpdate({ updateAvailable: false, error: error?.message || "Verification de mise a jour impossible." });
-  });
+  watch(UPDATE_CHECK_TIMEOUT_MS);
+  autoUpdater.checkForUpdates().catch((error) => giveUp(error?.message || "verification impossible"));
 }
 
 if (!app.requestSingleInstanceLock()) {

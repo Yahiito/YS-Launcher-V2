@@ -1142,7 +1142,15 @@ function bindEvents() {
     await window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, input.checked);
     updateOptionalModsHead();
   });
-  document.getElementById("update-install").addEventListener("click", () => window.ys.installUpdate());
+  document.getElementById("update-install").addEventListener("click", async () => {
+    if (await window.ys.installUpdate()) {
+      // Le launcher va se fermer : on garde un ecran visible jusqu'a la fenetre d'installation.
+      showMode("loading");
+      showStartupUpdate("Mise à jour du launcher", "Installation de la mise à jour…", UPDATE_RESTART_TEXT, 100);
+    } else {
+      els.updateStatus.textContent = "Ferme Minecraft avant d'installer la mise à jour.";
+    }
+  });
   document.getElementById("optional-mods-all").addEventListener("click", () => setAllOptionalMods(true));
   document.getElementById("optional-mods-none").addEventListener("click", () => setAllOptionalMods(false));
 
@@ -1331,40 +1339,50 @@ function handleLaunchEvent(event) {
   }
 }
 
+/* 18,3 Mo : tailles de la mise a jour. */
+function megabytes(bytes) {
+  return (Number(bytes || 0) / 1048576).toFixed(1).replace(".", ",");
+}
+
+function showStartupUpdate(title, status, detail, percent) {
+  document.getElementById("startup-title").textContent = title;
+  els.startupStatus.textContent = status;
+  els.startupProgressText.textContent = detail;
+  els.startupProgress.classList.remove("hidden");
+  if (percent == null) els.startupProgress.removeAttribute("value");
+  else {
+    els.startupProgress.max = 100;
+    els.startupProgress.value = percent;
+  }
+}
+
+const UPDATE_RESTART_TEXT = "Une petite fenêtre d'installation va s'ouvrir, puis le launcher redémarrera tout seul.";
+
 function handleUpdateEvent(event) {
   const message = event.message || "";
   els.updateStatus.textContent = message;
   if (event.type === "ready") document.getElementById("update-install").classList.remove("hidden");
-  if (els.startupStatus) {
-    els.startupStatus.textContent = message;
-  }
 
-  if (!els.startupProgress || !els.startupProgressText) return;
-
-  if (event.type === "available") {
-    els.startupProgress.classList.remove("hidden");
-    els.startupProgress.removeAttribute("value");
-    els.startupProgressText.textContent = "Preparation du telechargement...";
+  if (event.type === "progress") {
+    const progress = event.progress || {};
+    const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+    const detail = `${Math.round(percent)} % · ${megabytes(progress.transferred)} / ${megabytes(progress.total)} Mo · ${megabytes(progress.bytesPerSecond)} Mo/s`;
+    els.updateStatus.textContent = `Mise à jour : ${Math.round(percent)} %`;
+    showStartupUpdate("Mise à jour du launcher", "Téléchargement de la mise à jour…", detail, percent);
     return;
   }
 
-  if (event.type === "progress") {
-    const percent = Math.max(0, Math.min(100, Number(event.progress?.percent) || 0));
-    els.startupProgress.classList.remove("hidden");
-    els.startupProgress.max = 100;
-    els.startupProgress.value = percent;
-    els.startupProgressText.textContent = `${Math.round(percent)}% telecharge`;
+  if (event.type === "available") {
+    showStartupUpdate("Mise à jour du launcher", message, "Préparation du téléchargement…", null);
     return;
   }
 
   if (event.type === "downloaded") {
-    els.startupProgress.classList.remove("hidden");
-    els.startupProgress.max = 100;
-    els.startupProgress.value = 100;
-    els.startupProgressText.textContent = "Installation en cours...";
+    showStartupUpdate("Mise à jour du launcher", "Installation de la mise à jour…", UPDATE_RESTART_TEXT, 100);
     return;
   }
 
+  els.startupStatus.textContent = message;
   if (event.type === "none" || event.type === "error") {
     els.startupProgress.classList.add("hidden");
     els.startupProgressText.textContent = "";
