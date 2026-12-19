@@ -47,6 +47,8 @@ Connecte-toi avec ton compte du site. Tu n'en as pas ? Crée-le directement depu
 3. Coche ou décoche les **mods optionnels** (tout est coché par défaut, tu peux tout cocher ou décocher d'un coup).
 4. Clique sur **JOUER**. Au premier lancement, le téléchargement peut prendre quelques minutes.
 
+Le launcher ne vérifie que les fichiers du pack (mods, etc.) : tes options, tes mondes, tes captures d’écran et tes réglages personnels ne sont pas touchés.
+
 La fenêtre du jeu s'appelle « La Papeterie - nom de l'instance ». Pendant le lancement, le launcher est verrouillé pour éviter les erreurs.
 
 ## Amis et skin

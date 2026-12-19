@@ -10,6 +10,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const pkg = require("../../package.json");
+const { compileRules } = require("./rules");
+const { prepareVerified, saveHashCache, rememberFiles } = require("./sync");
 
 // Le launcher s'appelait "Y&S Launcher V2" : on garde son dossier de donnees (comptes, parametres).
 app.setPath("userData", path.join(app.getPath("appData"), "Y&S Launcher V2"));
@@ -676,9 +678,11 @@ async function prepareJava(instance, options, settings) {
 const OPTIONAL_MODS_DIR = "mods-optional/";
 const MOD_FILE_PATTERN = /\.(jar|zip|litemod)$/i;
 
-async function fetchInstanceFiles(instance) {
+/* `verifiedOnly` : le site ne renvoie que les fichiers a verifier (instances avec des regles). */
+async function fetchInstanceFiles(instance, verifiedOnly = false) {
   if (!instance?.url) return null;
-  const data = await fetchJson(instance.url, { timeout: 20000 });
+  const url = verifiedOnly ? `${instance.url}${instance.url.includes("?") ? "&" : "?"}mode=verified` : instance.url;
+  const data = await fetchJson(url, { timeout: 20000 });
   if (!Array.isArray(data)) throw new Error(SERVER_ERROR);
   return data.filter((file) => file && typeof file.path === "string");
 }
@@ -991,18 +995,40 @@ async function launchGame() {
 
   // Fichiers de l'instance : mods optionnels choisis par le joueur, verification des autres mods.
   let instanceFiles = [];
+  let pendingHashes = null;
   if (instance.url) {
     sendGame("prepare", "Verification des mods...", { indeterminate: true });
-    const files = await fetchInstanceFiles(instance);
-    const fileList = buildInstanceFileList(files, instance.name);
-    instanceFiles = fileList;
-    options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
     const instanceRoot = path.join(options.path, "instances", instance.name);
-    const removed = cleanModsFolder(instanceRoot, fileList);
+    let fileList;
+    let removed;
+    if (Array.isArray(instance.rules)) {
+      // Regles « a verifier / a ignorer » : on ne touche qu'aux fichiers verifies, le reste n'est jamais modifie.
+      const compiled = compileRules(instance.rules);
+      for (const problem of compiled.problems) sendLog(`⚠  ${problem}`);
+      const files = await fetchInstanceFiles(instance, true);
+      const mapped = buildInstanceFileList(files, instance.name);
+      const hashFile = path.join(options.path, "launcher", "empreintes.json");
+      // Fichier deja verifie lors d'un lancement precedent (meme taille, date et empreinte) : inutile de le relire.
+      const prepared = prepareVerified({ compiled, mapped, instanceName: instance.name, instanceRoot, hashFile });
+      const { verified, hashCache } = prepared;
+      removed = prepared.removed;
+      fileList = prepared.toCheck;
+      sendLog(`Fichiers verifies : ${verified.length} (${verified.length - fileList.length} deja a jour d'apres le cache).`);
+      options.verify = false; // la bibliotheque supprimerait tout ce qui n'est pas dans la liste
+      options.ignored = [];
+      instanceFiles = mapped;
+      pendingHashes = { hashFile, hashCache, instanceRoot, files: verified };
+    } else {
+      const files = await fetchInstanceFiles(instance);
+      fileList = buildInstanceFileList(files, instance.name);
+      instanceFiles = fileList;
+      removed = cleanModsFolder(instanceRoot, fileList);
+    }
+    options.url = `data:application/json;base64,${Buffer.from(JSON.stringify(fileList)).toString("base64")}`;
     const downloads = modsToDownload(instanceRoot, fileList);
-    for (const name of removed) sendLog(`🗑  Mod supprime : ${name}`);
+    for (const name of removed) sendLog(`🗑  Fichier supprime : ${name}`);
     for (const name of downloads) sendLog(`⬇  Mod a telecharger : ${name}`);
-    sendLog(`Mods : ${downloads.length} a telecharger, ${removed.length} supprime(s), ${fileList.filter((file) => file.path.startsWith("mods/")).length} au total.`);
+    sendLog(`Mods : ${downloads.length} a telecharger, ${removed.length} supprime(s), ${fileList.filter((file) => file.path.startsWith("mods/")).length} a verifier.`);
   }
 
   options.JVM_ARGS.push(...gameWindowArgs(instance, options.path, instanceFiles));
@@ -1067,6 +1093,11 @@ async function launchGame() {
     sendGame("data", "Minecraft est lance", { line: text.replace(/\s+$/, "") });
     if (!playingAnnounced) {
       playingAnnounced = true;
+      // Le jeu demarre : les fichiers verifies sont corrects, on s'en souvient pour le prochain lancement.
+      if (pendingHashes) {
+        saveHashCache(pendingHashes.hashFile, rememberFiles(pendingHashes.hashCache, instance.name, pendingHashes.instanceRoot, pendingHashes.files));
+        pendingHashes = null;
+      }
       setDiscordGame({
         name: instance.status?.nameServer || instance.name,
         version: options.version === "latest_release" ? "" : options.version,
