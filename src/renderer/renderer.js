@@ -621,6 +621,7 @@ let launchInProgress = false;
 function setLaunchInProgress(running) {
   launchInProgress = running;
   document.getElementById("update-install").disabled = running;
+  document.getElementById("update-check").disabled = running;
   updateOptionalModsHead();
 }
 
@@ -925,6 +926,21 @@ function applyState(next, options = {}) {
   renderAll(options);
 }
 
+/* Bouton « Vérifier les mises à jour » (et F5) : s'il y en a une, elle se telecharge puis « Cliquer ici pour installer » apparait. */
+async function checkLauncherUpdate() {
+  const installButton = document.getElementById("update-install");
+  const checkButton = document.getElementById("update-check");
+  if (!installButton.classList.contains("hidden")) return;
+  checkButton.disabled = true;
+  els.updateStatus.textContent = "Recherche de mise à jour…";
+  const found = await window.ys.checkUpdate?.().catch(() => null);
+  checkButton.disabled = false;
+  if (found?.ready) return; // l'evenement « ready » a deja affiche le bouton
+  if (!found || found.error) els.updateStatus.textContent = "Impossible de vérifier (connexion ?). Réessaie plus tard.";
+  else if (found.version && found.version !== found.current) els.updateStatus.textContent = `Mise à jour ${found.version} en cours de téléchargement…`;
+  else els.updateStatus.textContent = "Launcher à jour.";
+}
+
 async function refreshLauncherState(options = {}) {
   if (refreshInProgress || switchingAccount) return;
 
@@ -947,16 +963,7 @@ async function refreshLauncherState(options = {}) {
       await window.ys.selectInstance(state.selectedInstance);
     }
 
-    if (!silent) {
-      const installButton = document.getElementById("update-install");
-      if (installButton.classList.contains("hidden")) {
-        els.updateStatus.textContent = "Recherche de mise à jour…";
-        const found = await window.ys.checkUpdate?.().catch(() => null);
-        if (found?.error) els.updateStatus.textContent = "Launcher actualisé. Mise à jour impossible à vérifier (réseau ?).";
-        else if (!found?.ready && found?.version && found.version !== found.current) els.updateStatus.textContent = `Mise à jour ${found.version} en cours de téléchargement…`;
-        else if (!found?.ready) els.updateStatus.textContent = "Launcher actualisé, à jour.";
-      }
-    }
+    if (!silent) await checkLauncherUpdate();
   } catch (error) {
     if (!silent) {
       els.updateStatus.textContent = errorText(error);
@@ -1149,6 +1156,7 @@ function bindEvents() {
     await window.ys.setOptionalMod(instance.name, input.dataset.optionalMod, input.checked);
     updateOptionalModsHead();
   });
+  document.getElementById("update-check").addEventListener("click", checkLauncherUpdate);
   document.getElementById("update-install").addEventListener("click", async () => {
     if (await window.ys.installUpdate()) {
       // Le launcher va se fermer : on garde un ecran visible jusqu'a la fenetre d'installation.
@@ -1368,7 +1376,10 @@ const UPDATE_RESTART_TEXT = "Une petite fenêtre d'installation va s'ouvrir, pui
 function handleUpdateEvent(event) {
   const message = event.message || "";
   els.updateStatus.textContent = message;
-  if (event.type === "ready") document.getElementById("update-install").classList.remove("hidden");
+  if (event.type === "ready") {
+    document.getElementById("update-install").classList.remove("hidden");
+    document.getElementById("update-check").classList.add("hidden");
+  }
 
   if (event.type === "progress") {
     const progress = event.progress || {};
