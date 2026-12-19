@@ -1540,6 +1540,17 @@ function setupIpc() {
     return saved;
   });
   ipcMain.handle("update:latest", () => lastUpdateEvent);
+  // F5 / actualisation : recherche immediate d'une nouvelle version (sans attendre les 10 minutes).
+  ipcMain.handle("update:check", async () => {
+    if (isDev || updateReady) return { ready: updateReady };
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      return { ready: updateReady, version: result?.updateInfo?.version || null, current: app.getVersion() };
+    } catch (error) {
+      return { ready: updateReady, error: String(error?.message || error) };
+    }
+  });
+
   ipcMain.handle("update:install", () => {
     if (!updateReady || launchRunning) return false;
     presenceQuitSent = true; // installation : on ne retarde pas la fermeture

@@ -948,7 +948,14 @@ async function refreshLauncherState(options = {}) {
     }
 
     if (!silent) {
-      els.updateStatus.textContent = "Launcher actualise.";
+      const installButton = document.getElementById("update-install");
+      if (installButton.classList.contains("hidden")) {
+        els.updateStatus.textContent = "Recherche de mise à jour…";
+        const found = await window.ys.checkUpdate?.().catch(() => null);
+        if (found?.error) els.updateStatus.textContent = "Launcher actualisé. Mise à jour impossible à vérifier (réseau ?).";
+        else if (!found?.ready && found?.version && found.version !== found.current) els.updateStatus.textContent = `Mise à jour ${found.version} en cours de téléchargement…`;
+        else if (!found?.ready) els.updateStatus.textContent = "Launcher actualisé, à jour.";
+      }
     }
   } catch (error) {
     if (!silent) {
