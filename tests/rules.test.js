@@ -86,14 +86,14 @@ test("chemins dangereux : refuses et ignores", () => {
   assert.strictEqual(c.rules.length, 1); // seul le defaut mods reste
 });
 
-test("filtrage du manifeste, seed", () => {
+test("filtrage du manifeste : un fichier ignore n'est jamais telecharge, meme absent", () => {
   const files = [
     { path: "mods/a.jar" }, { path: "mods/mcef-cache/x.bin" }, { path: "config/a.toml" },
     { path: "config/fancymenu/m.txt" }, { path: "options.txt" }, { path: "../evil" }
   ];
-  const c = rules([{ path: "mods/mcef-cache", action: "ignore" }, { path: "config", action: "ignore" }, { path: "config/fancymenu", action: "verify" }, { path: "options.txt", action: "ignore", seed: true }]);
-  assert.deepStrictEqual(filterManifest(files, c, () => true).map((f) => f.path), ["mods/a.jar", "config/fancymenu/m.txt"]);
-  assert.deepStrictEqual(filterManifest(files, c, (p) => p !== "options.txt").map((f) => f.path), ["mods/a.jar", "config/fancymenu/m.txt", "options.txt"]);
+  const c = rules([{ path: "mods/mcef-cache", action: "ignore" }, { path: "config", action: "ignore" }, { path: "config/fancymenu", action: "verify" }, { path: "options.txt", action: "ignore" }]);
+  assert.deepStrictEqual(filterManifest(files, c).map((f) => f.path), ["mods/a.jar", "config/fancymenu/m.txt"]);
+  assert.ok(!filterManifest(files, c).some((f) => f.path === "options.txt"));
 });
 
 test("nettoyage : seulement verify + clean, jamais l'ignore", () => {

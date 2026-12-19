@@ -3,12 +3,11 @@
 /*
  * Regles « a verifier / a ignorer » d'une instance.
  *
- * Une regle = { path, action: "verify" | "ignore", clean?: bool, seed?: bool }.
+ * Une regle = { path, action: "verify" | "ignore", clean?: bool }.
  *  - path : fichier ou dossier relatif a l'instance (barres / ou \, "/" final facultatif).
  *  - verify : le launcher compare et retablit le fichier (telechargement si absent ou different).
- *  - ignore : le launcher n'y touche jamais (ni ecrasement, ni suppression).
+ *  - ignore : le launcher n'y touche jamais (ni ecrasement, ni suppression, ni telechargement, meme si le fichier est absent).
  *  - clean (verify, dossiers) : les fichiers en trop (absents du serveur) y sont supprimes.
- *  - seed (ignore) : un fichier du serveur absent en local est telecharge une seule fois, jamais ecrase ensuite.
  *
  * La regle la plus precise gagne (le plus de segments de chemin). Egalite sur le meme chemin : « ignore ».
  * Aucun chemin ne correspond : ignore. « mods » est verifie (et nettoye) tant qu'aucune regle ne le remplace.
@@ -52,7 +51,6 @@ function compileRules(list) {
       depth: key.split("/").length,
       action: rule.action,
       clean: rule.action === "verify" && rule.clean === true,
-      seed: rule.action === "ignore" && rule.seed === true,
       isDefault
     });
   };
@@ -72,23 +70,22 @@ function matchRule(compiled, key) {
   return best;
 }
 
-/* { action, clean, seed, rule } pour un chemin ; chemin dangereux ou sans regle : ignore. */
+/* { action, clean, rule } pour un chemin ; chemin dangereux ou sans regle : ignore. */
 function resolve(compiled, path) {
   const clean = normalizePath(path);
-  if (!clean) return { action: "ignore", clean: false, seed: false, rule: null, invalid: true };
+  if (!clean) return { action: "ignore", clean: false, rule: null, invalid: true };
   const rule = matchRule(compiled, lower(clean));
-  if (!rule) return { action: "ignore", clean: false, seed: false, rule: null };
-  return { action: rule.action, clean: rule.clean, seed: rule.seed, rule: rule.path };
+  if (!rule) return { action: "ignore", clean: false, rule: null };
+  return { action: rule.action, clean: rule.clean, rule: rule.path };
 }
 
-/* Garde du manifeste du serveur les fichiers verifies (+ les « seed » absents en local, via `existsLocally`). */
-function filterManifest(files, compiled, existsLocally = () => true) {
+/* Garde du manifeste du serveur uniquement les fichiers a verifier. */
+function filterManifest(files, compiled) {
   const kept = [];
   for (const file of files) {
     const result = resolve(compiled, file.path);
     if (result.invalid) continue;
     if (result.action === "verify") kept.push(file);
-    else if (result.seed && !existsLocally(file.path)) kept.push(file);
   }
   return kept;
 }

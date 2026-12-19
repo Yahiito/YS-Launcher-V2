@@ -128,8 +128,7 @@ function rememberFiles(cache, instanceName, instanceRoot, files) {
  * (les autres sont deja connus du cache). `mapped` = manifeste du serveur (mods optionnels deja deplaces).
  */
 function prepareVerified({ compiled, mapped, instanceName, instanceRoot, hashFile }) {
-  const exists = (relative) => fs.existsSync(path.join(instanceRoot, ...relative.split("/")));
-  const verified = filterManifest(mapped, compiled, exists);
+  const verified = filterManifest(mapped, compiled);
   const removed = cleanExtraFiles(instanceRoot, compiled, verified.map((file) => file.path));
   const hashCache = loadHashCache(hashFile);
   const toCheck = verified.filter((file) => !isCached(hashCache, instanceName, instanceRoot, file));
