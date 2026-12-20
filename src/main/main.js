@@ -1643,6 +1643,7 @@ function setupIpc() {
 
 let publishClient = null;
 let publishOwner = null; // compte connecte a l'API : on se reconnecte s'il change
+let publishLogin = null; // connexion en cours : deux demandes simultanees n'en ouvrent qu'une
 let publishInstances = [];
 let publishPending = null; // dernier apercu : c'est lui seul qui peut etre envoye
 let publishWatcher = null;
@@ -1655,9 +1656,13 @@ async function publishSession() {
   if (!account.email || !account.password) throw new Error("Reconnecte-toi avec ton adresse e-mail.");
   if (!publishClient) publishClient = createClient({ base: `${webBaseUrl}/admin_files_api.php` });
   if (!publishClient.connected || publishOwner !== account.email) {
-    await publishClient.login(account.email, account.password);
-    publishOwner = account.email;
-    publishPending = null;
+    publishLogin ||= publishClient.login(account.email, account.password)
+      .then(() => {
+        publishOwner = account.email;
+        publishPending = null;
+      })
+      .finally(() => { publishLogin = null; });
+    await publishLogin;
   }
   return publishClient;
 }

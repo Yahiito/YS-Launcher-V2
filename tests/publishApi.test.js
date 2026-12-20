@@ -78,6 +78,11 @@ test("connexion, envoi par morceaux, reprise, suppression, deconnexion", async (
   site.server.close();
 });
 
+test("reponse non JSON : message avec l'appel, le code HTTP et le debut du corps", async () => {
+  const client = createClient({ base: "http://x/api.php", fetchImpl: async () => new Response("<b>Fatal error</b>", { status: 500 }) });
+  await assert.rejects(client.instances(), /Fatal error.*\(instances, HTTP 500\)/);
+});
+
 test("mauvais mot de passe et jeton refuse : message clair, pas de session", async () => {
   const site = await fakeSite();
   const client = createClient({ base: site.base });

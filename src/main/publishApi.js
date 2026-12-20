@@ -29,14 +29,17 @@ function createClient({ base, fetchImpl = fetch }) {
       init.body = body;
     }
     const response = await fetchImpl(url, init);
+    // Le texte brut sert au diagnostic quand le site ne repond pas en JSON.
+    const text = await response.text();
     let data = null;
     try {
-      data = await response.json();
+      data = JSON.parse(text);
     } catch {
       data = null;
     }
     if (!data || !response.ok || data.ok === false) {
-      const error = new Error(response.status === 429 ? "Trop d'essais, reessaie dans quelques minutes." : data?.error || `Reponse inattendue du site (${response.status}).`);
+      const reason = response.status === 429 ? "Trop d'essais, reessaie dans quelques minutes." : data?.error || `Reponse inattendue du site : ${text.replace(/\s+/g, " ").slice(0, 120) || "vide"}`;
+      const error = new Error(`${reason} (${api}, HTTP ${response.status})`);
       error.status = response.status;
       error.data = data;
       if (response.status === 401) token = null;
