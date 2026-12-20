@@ -13,3 +13,6 @@
 ## 2026-12-20 — Version 1.0.33 prête, pas encore publiée
 - Vérifié : 25 tests, démarrage de l'application sur un profil vide jusqu'à l'écran de connexion.
 - En attente : confirmation directe de Yahiito avant la release.
+
+## 2026-12-20 — Version 1.0.33 publiée (confirmée par Yahiito)
+- Onglet « Fichiers » pour les admins. PAS essayé contre le vrai site.
