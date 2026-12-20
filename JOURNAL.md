@@ -9,3 +9,7 @@
 - Fait : connexion par l'API admin du site (jeton en mémoire seulement), aperçu, envoi avec confirmation, suppressions confirmées à part, surveillance du dossier.
 - Testé : contre une fausse API et avec de faux dialogues. PAS testé avec une vraie connexion admin ni sur « Test ArdaCraft ».
 - Aucune release.
+
+## 2026-12-20 — Version 1.0.33 prête, pas encore publiée
+- Vérifié : 25 tests, démarrage de l'application sur un profil vide jusqu'à l'écran de connexion.
+- En attente : confirmation directe de Yahiito avant la release.
