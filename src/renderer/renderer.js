@@ -298,14 +298,117 @@ function renderInstanceDirectory() {
   }
 }
 
+/* ---------- Envoi de fichiers (admins) ---------- */
+
+const publishEl = (id) => document.getElementById(`publish-${id}`);
+let publishFolders = {};
+let publishWorking = false;
+
+function publishMessage(text, error = false) {
+  setMessage(publishEl("message"), text, error);
+}
+
+function clearPublishPreview() {
+  publishEl("list").innerHTML = "";
+  publishEl("send").classList.add("hidden");
+  publishEl("removals-box").classList.add("hidden");
+  publishEl("removals").checked = false;
+}
+
+function showPublishFolder() {
+  publishEl("folder").textContent = publishFolders[publishEl("instance").value] || "Aucun dossier choisi.";
+}
+
+async function openPublish() {
+  if (publishWorking) return;
+  publishMessage("Connexion au site...");
+  try {
+    const next = await window.ys.publishState();
+    const select = publishEl("instance");
+    const previous = select.value;
+    select.innerHTML = next.instances.map((name) => `<option>${escapeHtml(name)}</option>`).join("");
+    if (next.instances.includes(previous)) select.value = previous;
+    publishFolders = next.folders;
+    showPublishFolder();
+    publishMessage("");
+  } catch (error) {
+    publishMessage(errorText(error), true);
+  }
+}
+
+async function analyzePublishFolder() {
+  if (publishWorking) return;
+  const name = publishEl("instance").value;
+  if (!publishFolders[name]) return publishMessage("Choisis d'abord le dossier.", true);
+  clearPublishPreview();
+  publishMessage("Analyse du dossier...");
+  try {
+    const diff = await window.ys.publishAnalyze(name);
+    const rows = (list, label, css) => list.map((file) => `<li class="${css}"><b>${label}</b> ${escapeHtml(file.path)}${file.reason ? ` <small>${escapeHtml(file.reason)}</small>` : ""}</li>`).join("");
+    publishEl("list").innerHTML = rows(diff.add, "Ajout", "is-add") + rows(diff.modify, "Modifié", "is-modify")
+      + rows(diff.remove, "En trop sur le site", "is-remove") + rows(diff.skipped, "Refusé", "is-skip");
+    publishMessage(`${diff.add.length} ajout(s), ${diff.modify.length} modification(s), ${diff.remove.length} en trop, ${diff.skipped.length} refusé(s), ${diff.ignored} ignoré(s).`);
+    publishEl("removals-box").classList.toggle("hidden", !diff.remove.length);
+    publishEl("removals-label").textContent = `Supprimer aussi les ${diff.remove.length} fichier(s) absents de mon dossier (seconde confirmation)`;
+    publishEl("send").classList.toggle("hidden", !(diff.add.length + diff.modify.length + diff.remove.length));
+  } catch (error) {
+    publishMessage(errorText(error), true);
+  }
+}
+
+async function sendPublishFolder() {
+  if (publishWorking) return;
+  publishWorking = true;
+  publishEl("send").disabled = true;
+  try {
+    const result = await window.ys.publishSend({ removals: publishEl("removals").checked });
+    if (result.canceled) return publishMessage("Envoi annulé.");
+    clearPublishPreview();
+    publishMessage(`${result.sent} fichier(s) envoyé(s), ${result.removed} supprimé(s).${result.errors.length ? ` Erreurs : ${result.errors.join(" · ")}` : ""}`, result.errors.length > 0);
+  } catch (error) {
+    publishMessage(errorText(error), true);
+  } finally {
+    publishWorking = false;
+    publishEl("send").disabled = false;
+    publishEl("progress").classList.add("hidden");
+  }
+}
+
+function setupPublish() {
+  publishEl("instance").addEventListener("change", () => { clearPublishPreview(); publishMessage(""); showPublishFolder(); });
+  publishEl("choose").addEventListener("click", async () => {
+    const name = publishEl("instance").value;
+    try {
+      const folder = await window.ys.publishChoose(name);
+      if (!folder) return;
+      publishFolders[name] = folder;
+      showPublishFolder();
+      analyzePublishFolder();
+    } catch (error) {
+      publishMessage(errorText(error), true);
+    }
+  });
+  publishEl("analyze").addEventListener("click", analyzePublishFolder);
+  publishEl("send").addEventListener("click", sendPublishFolder);
+  window.ys.onPublishEvent?.((event) => {
+    if (event.type === "progress") {
+      publishEl("progress").classList.remove("hidden");
+      publishEl("progress").value = Math.round((event.done / Math.max(event.total, 1)) * 100);
+      publishMessage(`Envoi de ${event.path}...`);
+    } else if (event.type === "changed" && !publishWorking && !document.getElementById("publish-view").classList.contains("hidden")) {
+      analyzePublishFolder(); // le dossier a change : nouvel apercu (rien n'est envoye)
+    }
+  });
+}
+
 function renderAdminAccess() {
   const isAdmin = isAdminAccount();
   document.querySelectorAll("[data-admin-nav]").forEach((button) => {
     button.classList.toggle("hidden", !isAdmin);
   });
 
-  const adminView = document.getElementById("admin-view");
-  if (!isAdmin && adminView && !adminView.classList.contains("hidden")) {
+  const open = ["admin-view", "publish-view"].some((id) => !document.getElementById(id).classList.contains("hidden"));
+  if (!isAdmin && open) {
     document.querySelector('[data-view="home"]')?.click();
   }
 }
@@ -1079,12 +1182,15 @@ function bindEvents() {
     refreshLauncherState({ silent: true });
   });
 
+  setupPublish();
+
   document.querySelectorAll(".nav").forEach((button) => {
     button.addEventListener("click", () => {
       document.querySelectorAll(".nav").forEach((item) => item.classList.remove("active"));
       document.querySelectorAll(".content-view").forEach((item) => item.classList.add("hidden"));
       button.classList.add("active");
       document.getElementById(`${button.dataset.view}-view`).classList.remove("hidden");
+      if (button.dataset.view === "publish") openPublish();
       if (button.dataset.view === "friends") {
         window.ys.getFriends?.(true).then(applyFriends).catch(() => {});
         loadFriendRequests();

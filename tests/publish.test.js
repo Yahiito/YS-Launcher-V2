@@ -56,10 +56,11 @@ test("casse differente : remplace le fichier du serveur, sans doublon ni suppres
 });
 
 test("fichiers refuses par le site : signales, jamais envoyes", async () => {
-  const root = folder({ "readme.txt": "r", "mods/virus.exe": "v", "mods/shell.php.jar": "s", "mods/vide.jar": "", ".git/x.txt": "g" });
+  const root = folder({ "options.txt": "o", "saves/w/level.dat": "w", "mods/virus.exe": "v", "mods/shell.php.jar": "s", "mods/vide.jar": "", ".git/x.txt": "g" });
   const diff = await diffFolder(root, [], {});
   assert.deepStrictEqual(diff.add, []);
-  assert.deepStrictEqual(diff.skipped.map((f) => f.path).sort(), ["mods/shell.php.jar", "mods/vide.jar", "mods/virus.exe", "readme.txt"]);
+  assert.deepStrictEqual(diff.skipped.map((f) => f.path).sort(), ["mods/shell.php.jar", "mods/vide.jar", "mods/virus.exe"]);
+  assert.strictEqual(diff.ignored, 2); // options.txt et saves : personnels, meme sans liste d'ignores
   assert.strictEqual(refusal("mods/Mod [1.20] + lib.jar", 10), null);
   assert.ok(refusal("mods/a?.jar", 10));
 });

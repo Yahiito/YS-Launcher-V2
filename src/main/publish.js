@@ -16,10 +16,12 @@ const ALLOWED = new Set(["jar", "zip", "json", "json5", "png", "jpg", "jpeg", "t
 const FORBIDDEN = new Set(["php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "pht", "htaccess", "htpasswd", "cgi", "pl", "py", "sh", "bash", "exe", "bat", "cmd", "com", "asp", "aspx", "jsp", "ini"]);
 const SEGMENT = /^[\p{L}\p{N} _.+()[\]@,'-]+$/u;
 
+/* Fichiers personnels : jamais envoyes ni supprimes, quelle que soit la configuration de l'instance. */
+const PERSONAL = ["saves", "logs", "screenshots", "crash-reports", "options.txt", "optionsof.txt", "essential", "w-overflow"];
+
 /* Raison du refus d'un chemin relatif, ou null. */
 function refusal(relative, size) {
   const parts = relative.split("/");
-  if (parts.length < 2) return "a la racine : range-le dans un dossier (mods, config...)";
   if (parts.some((part) => !SEGMENT.test(part) || part.length > 120 || /^ |[. ]$/.test(part))) return "nom refuse par le site";
   const pieces = parts[parts.length - 1].toLowerCase().split(".");
   if (pieces.length < 2 || !ALLOWED.has(pieces[pieces.length - 1]) || pieces.some((piece) => FORBIDDEN.has(piece))) return "type de fichier non autorise";
@@ -33,14 +35,15 @@ function refusal(relative, size) {
  * Sans regles (ancienne logique) : les chemins de la liste `ignored` et leur contenu.
  */
 function ignoreFilter(instance) {
+  const personal = (relative) => PERSONAL.includes(relative.toLowerCase().split("/")[0]);
   if (Array.isArray(instance?.rules) && instance.rules.length) {
     const compiled = compileRules([...instance.rules, { path: "mods-optional", action: "verify" }]);
-    return (relative) => resolve(compiled, relative).action !== "verify";
+    return (relative) => personal(relative) || resolve(compiled, relative).action !== "verify";
   }
   const ignored = (instance?.ignored || []).map((entry) => normalizePath(entry)?.toLowerCase()).filter(Boolean);
   return (relative) => {
     const key = relative.toLowerCase();
-    return ignored.some((entry) => key === entry || key.startsWith(`${entry}/`));
+    return personal(relative) || ignored.some((entry) => key === entry || key.startsWith(`${entry}/`));
   };
 }
 

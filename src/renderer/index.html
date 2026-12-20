@@ -93,6 +93,7 @@
             <button class="nav" data-view="instances"><span aria-hidden="true">🗺️</span> Serveurs</button>
             <button class="nav" data-view="friends"><span aria-hidden="true">👥</span> Amis <b id="friends-badge" class="nav-badge hidden">0</b></button>
             <button class="nav hidden" data-view="admin" data-admin-nav><span aria-hidden="true">📨</span> Demandes</button>
+            <button class="nav hidden" data-view="publish" data-admin-nav><span aria-hidden="true">📤</span> Fichiers</button>
             <button class="nav" data-view="skin"><span aria-hidden="true">🧍</span> Skin</button>
             <button class="nav" data-view="settings"><span aria-hidden="true">⚙️</span> Parametres</button>
             <button class="nav" data-view="accounts"><span aria-hidden="true">🔑</span> Comptes</button>
@@ -228,6 +229,24 @@
             <div class="section-head"><h2>Demandes whitelist</h2></div>
             <div id="admin-message" class="message"></div>
             <div id="admin-requests-list" class="admin-requests-list"></div>
+          </section>
+
+          <section id="publish-view" class="content-view hidden">
+            <div class="section-head"><h2>Envoyer des fichiers</h2></div>
+            <div class="panel publish-panel">
+              <p class="muted">Le dossier choisi doit avoir la même organisation que l’instance (mods, config…). Rien n’est envoyé sans ta confirmation.</p>
+              <div class="publish-row">
+                <select id="publish-instance" aria-label="Instance"></select>
+                <button id="publish-choose" type="button" class="secondary">Choisir le dossier</button>
+                <button id="publish-analyze" type="button" class="secondary">Analyser</button>
+              </div>
+              <div id="publish-folder" class="tiny-label"></div>
+              <p id="publish-message" class="message"></p>
+              <progress id="publish-progress" class="hidden" max="100" value="0"></progress>
+              <ul id="publish-list" class="publish-list"></ul>
+              <label id="publish-removals-box" class="publish-removals hidden"><input id="publish-removals" type="checkbox"> <span id="publish-removals-label"></span></label>
+              <button id="publish-send" type="button" class="primary hidden">Envoyer</button>
+            </div>
           </section>
 
           <section id="settings-view" class="content-view hidden">

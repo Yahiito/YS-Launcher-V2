@@ -11,6 +11,8 @@ const os = require("os");
 const path = require("path");
 const pkg = require("../../package.json");
 const { compileRules } = require("./rules");
+const { diffFolder } = require("./publish");
+const { createClient } = require("./publishApi");
 const { prepareVerified, saveHashCache, rememberFiles } = require("./sync");
 
 // Le launcher s'appelait "Y&S Launcher V2" : on garde son dossier de donnees (comptes, parametres).
@@ -1589,6 +1591,8 @@ function setupIpc() {
     return true;
   });
 
+  registerPublishHandlers();
+
   ipcMain.handle("server:status", async (_, status) => {
     if (!status?.ip) return { online: false, players: 0, ms: 0 };
     const res = await new Status(status.ip, status.port || 25565)
@@ -1633,6 +1637,138 @@ function setupIpc() {
     else mainWindow.maximize();
   });
   ipcMain.on("window:close", () => mainWindow?.close());
+}
+
+/* ---------- Envoi depuis un dossier surveille (admins) ---------- */
+
+let publishClient = null;
+let publishOwner = null; // compte connecte a l'API : on se reconnecte s'il change
+let publishInstances = [];
+let publishPending = null; // dernier apercu : c'est lui seul qui peut etre envoye
+let publishWatcher = null;
+let publishBusy = false;
+
+/* Ouvre (au besoin) la session admin avec le compte selectionne. Le jeton reste en memoire. */
+async function publishSession() {
+  const account = getSelectedAccount();
+  if (String(account?.role || "").toLowerCase() !== "admin") throw new Error("Reserve aux administrateurs.");
+  if (!account.email || !account.password) throw new Error("Reconnecte-toi avec ton adresse e-mail.");
+  if (!publishClient) publishClient = createClient({ base: `${webBaseUrl}/admin_files_api.php` });
+  if (!publishClient.connected || publishOwner !== account.email) {
+    await publishClient.login(account.email, account.password);
+    publishOwner = account.email;
+    publishPending = null;
+  }
+  return publishClient;
+}
+
+function watchPublishFolder(folder) {
+  publishWatcher?.close();
+  publishWatcher = null;
+  let timer = null;
+  try {
+    publishWatcher = fs.watch(folder, { recursive: true }, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => send("publish:event", { type: "changed" }), 1500);
+    });
+    publishWatcher.on("error", () => {});
+  } catch {
+    // surveillance indisponible : le bouton « Analyser » reste utilisable
+  }
+}
+
+async function analyzePublish(name) {
+  const client = await publishSession();
+  const instance = publishInstances.find((item) => item.name === name);
+  const folder = (store.get("publishFolders") || {})[name];
+  if (!instance) throw new Error("Instance inconnue.");
+  if (!folder || !fs.existsSync(folder)) throw new Error("Choisis le dossier local a surveiller.");
+  const known = Object.values(lastRemoteState.instances || {}).find((item) => item?.name === name);
+  const manifest = await client.manifest(instance.manifest);
+  const diff = await diffFolder(folder, manifest, { rules: instance.rules, ignored: known?.ignored });
+  publishPending = { name, folder, diff };
+  watchPublishFolder(folder);
+  const brief = (list) => list.map((file) => ({ path: file.path, size: file.size }));
+  return { folder, add: brief(diff.add), modify: brief(diff.modify), remove: brief(diff.remove), skipped: diff.skipped, ignored: diff.ignored };
+}
+
+async function confirmPublish(message, detail, button) {
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: "warning", buttons: ["Annuler", button], defaultId: 0, cancelId: 0, noLink: true, message, detail
+  });
+  return response === 1;
+}
+
+async function sendPublish(withRemovals) {
+  const pending = publishPending;
+  if (!pending) throw new Error("Analyse le dossier d'abord.");
+  const client = await publishSession();
+  const files = [...pending.diff.add, ...pending.diff.modify];
+  const removals = withRemovals ? pending.diff.remove : [];
+  if (!files.length && !removals.length) return { sent: 0, removed: 0, errors: [] };
+  const names = (list) => list.slice(0, 15).map((file) => file.path).join("\n") + (list.length > 15 ? `\n... et ${list.length - 15} autre(s)` : "");
+  if (files.length && !(await confirmPublish(`Envoyer ${files.length} fichier(s) vers « ${pending.name} » ?`, names(files), "Envoyer"))) return { canceled: true };
+  if (removals.length && !(await confirmPublish(`SUPPRIMER ${removals.length} fichier(s) de « ${pending.name} » sur le site ?`, names(removals), "Supprimer"))) return { canceled: true };
+
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  const errors = [];
+  let done = 0;
+  let sent = 0;
+  let removed = 0;
+  publishPending = null; // un apercu ne sert qu'une fois
+  for (const file of files) {
+    try {
+      await client.upload(pending.name, file, (received) => send("publish:event", { type: "progress", path: file.path, done: done + received, total }));
+      sent += 1;
+    } catch (error) {
+      errors.push(`${file.path} : ${error.message}`);
+      if (error.status === 401) break;
+    }
+    done += file.size;
+  }
+  // En cas d'echec d'envoi, on ne supprime rien : l'instance ne doit pas perdre de fichiers sans les remplacants.
+  if (errors.length && removals.length) errors.push("Suppressions non effectuees a cause des erreurs d'envoi.");
+  else {
+    for (const file of removals) {
+      try {
+        await client.remove(pending.name, file.path);
+        removed += 1;
+      } catch (error) {
+        errors.push(`${file.path} : ${error.message}`);
+        if (error.status === 401) break;
+      }
+    }
+  }
+  return { sent, removed, errors };
+}
+
+function registerPublishHandlers() {
+  ipcMain.handle("publish:state", async () => {
+    const client = await publishSession();
+    publishInstances = await client.instances();
+    return { instances: publishInstances.map((item) => item.name), folders: store.get("publishFolders") || {} };
+  });
+  ipcMain.handle("publish:choose", async (_, name) => {
+    await publishSession();
+    const result = await dialog.showOpenDialog(mainWindow, { title: "Dossier local a surveiller", properties: ["openDirectory"] });
+    if (result.canceled || !result.filePaths[0]) return null;
+    store.set("publishFolders", { ...(store.get("publishFolders") || {}), [String(name)]: result.filePaths[0] });
+    publishPending = null;
+    return result.filePaths[0];
+  });
+  ipcMain.handle("publish:analyze", async (_, name) => {
+    if (publishBusy) throw new Error("Envoi en cours.");
+    return analyzePublish(String(name || ""));
+  });
+  ipcMain.handle("publish:send", async (_, payload) => {
+    if (publishBusy) throw new Error("Envoi en cours.");
+    publishBusy = true;
+    try {
+      return await sendPublish(Boolean(payload?.removals));
+    } finally {
+      publishBusy = false;
+    }
+  });
 }
 
 function setupUpdater() {

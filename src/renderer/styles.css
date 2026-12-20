@@ -1507,3 +1507,15 @@ progress {
   gap: 8px;
   margin-top: 4px;
 }
+
+/* ---------- Envoi de fichiers (admins) ---------- */
+.publish-panel { display: grid; gap: 10px; }
+.publish-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.publish-row select { flex: 1; min-width: 180px; }
+.publish-panel progress { width: 100%; }
+.publish-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; font-size: 13px; }
+.publish-list li { padding: 3px 0; word-break: break-all; }
+.publish-list .is-add b { color: var(--accent); }
+.publish-list .is-remove b, .publish-list .is-skip b { color: var(--danger); }
+.publish-removals { display: flex; gap: 8px; align-items: center; }
+.publish-removals input { width: auto; flex: none; }
