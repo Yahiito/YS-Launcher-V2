@@ -20,3 +20,6 @@
 ## 2026-12-20 — Onglet « Fichiers » : liste des instances vide
 - Constat : liste vide puis « Instance inconnue. » ; le message d'erreur était masqué. Cause côté site pas encore identifiée.
 - Fait : erreur affichée (réessai en recliquant sur « Fichiers »), boutons désactivés sans instance. Pas encore publié.
+
+## 2026-12-20 — Version 1.0.34 publiée (confirmée par Yahiito)
+- Onglet « Fichiers » : erreur détaillée, boutons désactivés sans instance, une seule connexion à la fois. Cause de la liste vide non confirmée.
