@@ -1,6 +1,6 @@
 # La Papeterie Launcher
 
-Le launcher Minecraft de **La Papeterie** ([lapepterie.com](https://lapepterie.com)). Il installe Minecraft, les mods et la configuration de chaque serveur, puis lance le jeu en un clic avec ton compte La Papeterie.
+Le launcher Minecraft de **La Papeterie** ([la-papeterie.fr](https://la-papeterie.fr)). Il installe Minecraft, les mods et la configuration de chaque serveur, puis lance le jeu en un clic avec ton compte La Papeterie.
 
 Disponible sur **Windows**, **macOS** et **Linux**.
 
@@ -83,7 +83,7 @@ Sous Windows, si le launcher est installé pour tous les utilisateurs, une deman
 
 ## Liens utiles
 
-- Site : [lapepterie.com](https://lapepterie.com)
+- Site : [la-papeterie.fr](https://la-papeterie.fr)
 - Téléchargements : [Releases](https://github.com/Yahiito/YS-Launcher-V2/releases/latest)
 
 Un projet de La Papeterie par Yahiito.

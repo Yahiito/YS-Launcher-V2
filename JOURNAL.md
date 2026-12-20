@@ -27,3 +27,6 @@
 ## 2026-12-20 — Migration lapepterie.com -> la-papeterie.fr (préparée, non publiée)
 - Le launcher teste au démarrage la-papeterie.fr puis lapepterie.com et garde la première adresse qui répond comme le vrai site (page de connexion, sans identifiant). Ancienne adresse en secours.
 - À faire : attendre que le nouveau site réponde, vérifier la connexion dessus, publier AVANT le 4 janvier 2027 (confirmation de Yahiito), puis mettre à jour les liens du README.
+
+## 2026-12-20 — Version 1.0.35 publiée (confirmée par Yahiito)
+- Le launcher utilise la-papeterie.fr (lapepterie.com en secours). Connexion admin et envoi sur Test ArdaCraft : pas testés avec un vrai compte.
