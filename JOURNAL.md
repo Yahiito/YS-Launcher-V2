@@ -16,3 +16,7 @@
 
 ## 2026-12-20 — Version 1.0.33 publiée (confirmée par Yahiito)
 - Onglet « Fichiers » pour les admins. PAS essayé contre le vrai site.
+
+## 2026-12-20 — Onglet « Fichiers » : liste des instances vide
+- Constat : liste vide puis « Instance inconnue. » ; le message d'erreur était masqué. Cause côté site pas encore identifiée.
+- Fait : erreur affichée (réessai en recliquant sur « Fichiers »), boutons désactivés sans instance. Pas encore publié.

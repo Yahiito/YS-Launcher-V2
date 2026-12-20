@@ -60,7 +60,10 @@ function createClient({ base, fetchImpl = fetch }) {
     },
 
     async instances() {
-      return (await call("instances")).instances || [];
+      const data = await call("instances");
+      const list = Array.isArray(data.instances) ? data.instances.filter((item) => item && typeof item.name === "string" && item.manifest) : null;
+      if (!list || !list.length) throw new Error("Le site n'a renvoye aucune instance.");
+      return list;
     },
 
     async manifest(url) {

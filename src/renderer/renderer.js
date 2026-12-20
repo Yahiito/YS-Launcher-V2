@@ -315,13 +315,18 @@ function clearPublishPreview() {
   publishEl("removals").checked = false;
 }
 
+/* Sans instance choisie, rien n'est possible : boutons desactives. */
 function showPublishFolder() {
-  publishEl("folder").textContent = publishFolders[publishEl("instance").value] || "Aucun dossier choisi.";
+  const name = publishEl("instance").value;
+  publishEl("folder").textContent = name ? publishFolders[name] || "Aucun dossier choisi." : "";
+  publishEl("choose").disabled = !name;
+  publishEl("analyze").disabled = !name || !publishFolders[name];
 }
 
 async function openPublish() {
   if (publishWorking) return;
   publishMessage("Connexion au site...");
+  showPublishFolder();
   try {
     const next = await window.ys.publishState();
     const select = publishEl("instance");
@@ -332,13 +337,17 @@ async function openPublish() {
     showPublishFolder();
     publishMessage("");
   } catch (error) {
-    publishMessage(errorText(error), true);
+    publishEl("instance").innerHTML = "";
+    clearPublishPreview();
+    showPublishFolder();
+    publishMessage(`Impossible de charger les instances : ${errorText(error)} Reclique sur « Fichiers » pour réessayer.`, true);
   }
 }
 
 async function analyzePublishFolder() {
   if (publishWorking) return;
   const name = publishEl("instance").value;
+  if (!name) return;
   if (!publishFolders[name]) return publishMessage("Choisis d'abord le dossier.", true);
   clearPublishPreview();
   publishMessage("Analyse du dossier...");
@@ -383,7 +392,7 @@ function setupPublish() {
       if (!folder) return;
       publishFolders[name] = folder;
       showPublishFolder();
-      analyzePublishFolder();
+      analyzePublishFolder(); // nouveau dossier : apercu immediat
     } catch (error) {
       publishMessage(errorText(error), true);
     }

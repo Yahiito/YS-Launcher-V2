@@ -1750,6 +1750,7 @@ function registerPublishHandlers() {
   });
   ipcMain.handle("publish:choose", async (_, name) => {
     await publishSession();
+    if (!publishInstances.some((item) => item.name === name)) throw new Error("Choisis d'abord une instance.");
     const result = await dialog.showOpenDialog(mainWindow, { title: "Dossier local a surveiller", properties: ["openDirectory"] });
     if (result.canceled || !result.filePaths[0]) return null;
     store.set("publishFolders", { ...(store.get("publishFolders") || {}), [String(name)]: result.filePaths[0] });
