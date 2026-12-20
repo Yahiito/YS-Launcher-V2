@@ -23,3 +23,7 @@
 
 ## 2026-12-20 — Version 1.0.34 publiée (confirmée par Yahiito)
 - Onglet « Fichiers » : erreur détaillée, boutons désactivés sans instance, une seule connexion à la fois. Cause de la liste vide non confirmée.
+
+## 2026-12-20 — Migration lapepterie.com -> la-papeterie.fr (préparée, non publiée)
+- Le launcher teste au démarrage la-papeterie.fr puis lapepterie.com et garde la première adresse qui répond comme le vrai site (page de connexion, sans identifiant). Ancienne adresse en secours.
+- À faire : attendre que le nouveau site réponde, vérifier la connexion dessus, publier AVANT le 4 janvier 2027 (confirmation de Yahiito), puis mettre à jour les liens du README.

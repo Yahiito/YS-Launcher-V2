@@ -11,6 +11,7 @@ const os = require("os");
 const path = require("path");
 const pkg = require("../../package.json");
 const { compileRules } = require("./rules");
+const { pickSite } = require("./siteHost");
 const { diffFolder } = require("./publish");
 const { createClient } = require("./publishApi");
 const { prepareVerified, saveHashCache, rememberFiles } = require("./sync");
@@ -21,8 +22,18 @@ app.setPath("userData", path.join(app.getPath("appData"), "Y&S Launcher V2"));
 Store.initRenderer();
 
 const isDev = process.env.NODE_ENV === "development";
-const webBaseUrl = pkg.ysLauncher.webBaseUrl.replace(/\/$/, "");
-const launcherBaseUrl = pkg.ysLauncher.launcherBaseUrl.replace(/\/$/, "");
+/* Adresse du site : choisie au demarrage parmi pkg.ysLauncher.siteBases (nouvelle adresse d'abord, ancienne en secours). */
+let webBaseUrl = pkg.ysLauncher.webBaseUrl.replace(/\/$/, "");
+let launcherBaseUrl = pkg.ysLauncher.launcherBaseUrl.replace(/\/$/, "");
+const siteChosen = (isDev || !pkg.ysLauncher.siteBases?.length
+  ? Promise.resolve(null)
+  : pickSite(pkg.ysLauncher.siteBases.map((base) => ({ web: base.web.replace(/\/$/, ""), launcher: base.launcher.replace(/\/$/, "") })))
+).then((base) => {
+  if (base) {
+    webBaseUrl = base.web;
+    launcherBaseUrl = base.launcher;
+  }
+}).catch(() => {});
 const store = new Store({
   name: "launcher-v2",
   encryptionKey: isDev ? undefined : "ys-launcher-v2-local-data"
@@ -49,8 +60,8 @@ let presenceQuitSent = false;
 let lastFriends = { friends: [], updatedAt: 0, error: null };
 /* Discord Rich Presence : "Joue a La Papeterie Launcher" dans les menus, "Joue a Cobbleverse" en jeu. */
 const discordClientId = String(pkg.ysLauncher.discordClientId || process.env.YS_DISCORD_CLIENT_ID || "").trim();
-const DISCORD_ICON_URL = `${webBaseUrl}/Images/icon.png`;
-const DISCORD_SITE_URL = `${webBaseUrl}/`;
+const discordIconUrl = () => `${webBaseUrl}/Images/icon.png`;
+const discordSiteUrl = () => `${webBaseUrl}/`;
 const launcherStartedAt = new Date();
 let discord = null;
 let discordReady = false;
@@ -1338,9 +1349,9 @@ function loaderLabel(type) {
 }
 
 function discordActivity() {
-  const buttons = [{ label: "Jouer sur La Papeterie", url: DISCORD_SITE_URL }];
+  const buttons = [{ label: "Jouer sur La Papeterie", url: discordSiteUrl() }];
   if (discordGame) {
-    const background = /^https:\/\//i.test(discordGame.background || "") ? discordGame.background : DISCORD_ICON_URL;
+    const background = /^https:\/\//i.test(discordGame.background || "") ? discordGame.background : discordIconUrl();
     return {
       type: 0,
       details: discordGame.name,
@@ -1349,7 +1360,7 @@ function discordActivity() {
       startTimestamp: discordGame.startedAt,
       largeImageKey: background,
       largeImageText: discordGame.name,
-      smallImageKey: DISCORD_ICON_URL,
+      smallImageKey: discordIconUrl(),
       smallImageText: "La Papeterie Launcher",
       buttons
     };
@@ -1359,7 +1370,7 @@ function discordActivity() {
     details: "Dans les menus",
     state: "Choisit son serveur",
     startTimestamp: launcherStartedAt,
-    largeImageKey: DISCORD_ICON_URL,
+    largeImageKey: discordIconUrl(),
     largeImageText: "La Papeterie Launcher",
     buttons
   };
@@ -1429,6 +1440,7 @@ function setDiscordGame(game) {
 function setupIpc() {
   ipcMain.handle("app:ready", async () => {
     await startupUpdatePromise;
+    await siteChosen; // adresse du site (nouvelle ou ancienne) avant tout appel au serveur
     const remote = await loadRemoteState();
     const whitelistStatus = await loadWhitelistStatus();
     updateSelectedAccountRole(whitelistStatus.role);

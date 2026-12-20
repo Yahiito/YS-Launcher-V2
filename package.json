@@ -19,13 +19,17 @@
   "scripts": {
     "start": "cross-env NODE_ENV=development electron .",
     "dev": "cross-env NODE_ENV=development electron .",
-    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js",
+    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js tests/siteHost.test.js",
     "build": "node scripts/sync-version.js && electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
   "ysLauncher": {
     "webBaseUrl": "https://lapepterie.com/Minecraft",
     "launcherBaseUrl": "https://lapepterie.com/Minecraft/YS-Launcher",
+    "siteBases": [
+      { "web": "https://la-papeterie.fr/Minecraft", "launcher": "https://la-papeterie.fr/Minecraft/YS-Launcher" },
+      { "web": "https://lapepterie.com/Minecraft", "launcher": "https://lapepterie.com/Minecraft/YS-Launcher" }
+    ],
     "discordClientId": "1573745577143836772"
   },
   "dependencies": {
