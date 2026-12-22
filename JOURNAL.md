@@ -39,3 +39,6 @@
 - Testé avec un faux serveur FTP local seulement. Pas testé : vrai serveur BoxToPlay, gros fichiers, macOS/Linux.
 - README inchangé : Yahiito en a fait retirer les fonctions admin.
 - Connexion : hôte, nom d’utilisateur, mot de passe et port à saisir, rien de prérempli. Case « Se souvenir sur ce PC » décochée par défaut ; cochée, tout est gardé dans un seul bloc chiffré (bouton « Oublier »).
+
+## Version 1.0.36 publiée (confirmée par Yahiito)
+- Envoi vers le serveur de jeu par FTP (admins). Publiée sans essai sur le vrai serveur BoxToPlay.
