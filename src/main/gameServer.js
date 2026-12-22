@@ -19,8 +19,9 @@ const { scanFolder, hashFile } = require("./publish");
 
 const TEMP = ".lptmp";
 const OLD = ".lpold";
-/* Reglage propre au serveur (cle d'acces) : ni envoye ni remplace, meme avec « config » coche. */
-const PROTECTED = /lapapeterie[-_ ]?acces/i;
+/* Reglage propre au serveur (cle d'acces) : ni envoye ni remplace, meme avec « config » coche. Le mod lui-meme
+   (mods/...jar) s'envoie normalement. */
+const PROTECTED = /^config\/.*lapapeterie[-_ ]?acces/i;
 /* Au-dela, un fichier de config de meme taille n'est pas retelecharge pour le comparer. */
 const COMPARE_LIMIT = 1024 * 1024;
 
@@ -166,8 +167,9 @@ async function diffServer(folder, client, { includeConfig = false, memory = {} }
     else if (reference !== (await hashFile(file.full, "sha1"))) result.modify.push({ ...entry, reason: "contenu different" });
     else result.same += 1;
   }
-  // Suppressions : seulement des jars de mods/, et seulement si le dossier local contient des mods.
-  const wanted = new Set(local.files.map((file) => file.path.toLowerCase()));
+  // Suppressions : seulement des jars de mods/, seulement si le dossier local contient des mods, et jamais un
+  // fichier present chez nous mais refuse a l'envoi.
+  const wanted = new Set([...local.files, ...local.skipped].map((file) => file.path.toLowerCase()));
   if (local.files.some((file) => file.path.startsWith("mods/"))) {
     for (const [name, size] of remote) {
       if (zone(name, false) === "mods" && !wanted.has(name.toLowerCase())) result.remove.push({ path: name, size });

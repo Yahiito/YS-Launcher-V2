@@ -103,6 +103,23 @@ test("meme taille : mods signales non verifies, config comparee ; liens symboliq
   server.close();
 });
 
+test("le jar du mod d'acces suit les mods ; seule sa cle de config est protegee", async () => {
+  const jar = "mods/lapapeterie_acces-1.0.jar";
+  const key = "config/lapapeterie_acces-common.toml";
+  const server = await startFtp({ files: { [jar]: "v1", [key]: "cle-du-serveur" } });
+  const { client } = await login(server);
+  const same = await diffServer(folder({ [jar]: "v1", [key]: "locale" }), client, { includeConfig: true });
+  assert.deepStrictEqual([same.remove, same.unverified.map((f) => f.path), same.skipped.map((f) => f.path)], [[], [jar], [key]]);
+  assert.deepStrictEqual((await diffServer(folder({ [jar]: "v1 modifie" }), client, {})).modify.map((f) => f.path), [jar]);
+  const next = await diffServer(folder({ "mods/lapapeterie_acces-2.0.jar": "v2" }), client, {});
+  assert.deepStrictEqual([next.add.map((f) => f.path), next.remove.map((f) => f.path)], [["mods/lapapeterie_acces-2.0.jar"], [jar]]);
+  await sendServer(client, { files: next.add, removals: next.remove });
+  assert.strictEqual(server.text("mods/lapapeterie_acces-2.0.jar"), "v2");
+  assert.strictEqual(server.text(key), "cle-du-serveur");
+  client.close();
+  server.close();
+});
+
 test("envoi complet : remplace, ajoute, supprime apres reussite, ne touche a rien d'autre", async () => {
   const server = await startFtp({ files: remoteStart() });
   const { client } = await login(server);
