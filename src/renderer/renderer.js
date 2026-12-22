@@ -302,6 +302,7 @@ function renderInstanceDirectory() {
 
 const publishEl = (id) => document.getElementById(`publish-${id}`);
 let publishFolders = {};
+let publishMissing = []; // instances dont le dossier enregistre n'existe plus
 let publishWorking = false;
 
 function publishMessage(text, error = false) {
@@ -318,9 +319,11 @@ function clearPublishPreview() {
 /* Sans instance choisie, rien n'est possible : boutons desactives. */
 function showPublishFolder() {
   const name = publishEl("instance").value;
+  const gone = publishMissing.includes(name);
   publishEl("folder").textContent = name ? publishFolders[name] || "Aucun dossier choisi." : "";
   publishEl("choose").disabled = !name;
-  publishEl("analyze").disabled = !name || !publishFolders[name];
+  publishEl("analyze").disabled = !name || !publishFolders[name] || gone;
+  if (gone) publishMessage("Le dossier choisi n'existe plus : choisis-en un autre.", true);
 }
 
 async function openPublish() {
@@ -334,8 +337,10 @@ async function openPublish() {
     select.innerHTML = next.instances.map((name) => `<option>${escapeHtml(name)}</option>`).join("");
     if (next.instances.includes(previous)) select.value = previous;
     publishFolders = next.folders;
-    showPublishFolder();
+    publishMissing = next.missing || [];
+    clearPublishPreview();
     publishMessage("");
+    showPublishFolder();
   } catch (error) {
     publishEl("instance").innerHTML = "";
     clearPublishPreview();
@@ -391,6 +396,8 @@ function setupPublish() {
       const folder = await window.ys.publishChoose(name);
       if (!folder) return;
       publishFolders[name] = folder;
+      publishMissing = publishMissing.filter((item) => item !== name);
+      publishMessage("");
       showPublishFolder();
       analyzePublishFolder(); // nouveau dossier : apercu immediat
     } catch (error) {
@@ -488,7 +495,12 @@ async function showPublishTarget(game) {
   gameEl("panel").classList.toggle("hidden", !game);
   document.getElementById("target-site").className = `${game ? "secondary" : "primary"} small`;
   document.getElementById("target-game").className = `${game ? "primary" : "secondary"} small`;
-  if (!game) return;
+  if (!game) {
+    clearPublishPreview();
+    publishMessage("");
+    showPublishFolder();
+    return;
+  }
   clearGameFields();
   gameMessage("Connexion au site...");
   try {

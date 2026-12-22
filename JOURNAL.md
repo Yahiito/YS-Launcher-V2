@@ -48,3 +48,4 @@
 - On choisit le dossier parent : mods, config, kubejs, defaultconfigs, datapacks… vont à la racine, avec une case par dossier. Refusés : mondes (nom, contenu ou level-name), logs, crash-reports, backups, libraries, versions, saves, noms en « . », types de fichiers dangereux. Fichiers à la racine non envoyés. Suppressions : jars de mods seulement.
 - Hors mods, on ne refuse que les types dangereux (pas la liste blanche du site, sinon les scripts .js de kubejs seraient bloqués).
 - Pas testé : vrai serveur BoxToPlay.
+- Chemins des dossiers gardés par instance et par destination (indépendants de « Se souvenir » et « Oublier ») ; « Choisir le dossier » s’ouvre sur le dernier ; dossier disparu signalé.

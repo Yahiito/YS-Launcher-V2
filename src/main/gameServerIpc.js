@@ -92,7 +92,7 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
       try {
         Object.assign(result, await localFolders(folder));
       } catch (error) {
-        result.folderError = error.code === "ENOENT" ? "Le dossier choisi n'existe plus." : error.message;
+        result.folderError = error.code === "ENOENT" ? "Le dossier choisi n'existe plus : choisis-en un autre." : error.message;
       }
     }
     return result;
@@ -171,7 +171,8 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
     const instance = await checkInstance(input?.instance);
     const settings = readSettings(instance, input);
     const folder = folderOf(instance);
-    if (!folder || !fs.existsSync(folder)) throw new Error("Choisis le dossier local du serveur.");
+    if (!folder) throw new Error("Choisis le dossier local du serveur.");
+    if (!fs.existsSync(folder)) throw new Error("Le dossier choisi n'existe plus : choisis-en un autre.");
     const folders = Array.isArray(input?.folders) ? input.folders.map(String) : [];
     pending = null;
     const local = await localFolders(folder); // refuse tout de suite un dossier « mods » choisi par erreur
@@ -273,7 +274,8 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
   });
   ipcMain.handle("game:choose", async (_, name) => {
     const instance = await checkInstance(name);
-    const result = await dialog.showOpenDialog(getWindow(), { title: `Dossier local du serveur de ${instance} (celui qui contient mods, config...)`, properties: ["openDirectory"] });
+    const last = folderOf(instance); // jamais le dossier d'une autre instance
+    const result = await dialog.showOpenDialog(getWindow(), { title: `Dossier local du serveur de ${instance} (celui qui contient mods, config...)`, properties: ["openDirectory"], ...(last && fs.existsSync(last) ? { defaultPath: last } : {}) });
     if (result.canceled || !result.filePaths[0]) return null;
     setFolder(instance, result.filePaths[0]);
     pending = null;

@@ -1700,7 +1700,8 @@ async function analyzePublish(name) {
   const instance = publishInstances.find((item) => item.name === name);
   const folder = (store.get("publishFolders") || {})[name];
   if (!instance) throw new Error("Instance inconnue.");
-  if (!folder || !fs.existsSync(folder)) throw new Error("Choisis le dossier local a surveiller.");
+  if (!folder) throw new Error("Choisis le dossier local a surveiller.");
+  if (!fs.existsSync(folder)) throw new Error("Le dossier choisi n'existe plus : choisis-en un autre.");
   const known = Object.values(lastRemoteState.instances || {}).find((item) => item?.name === name);
   const manifest = await client.manifest(instance.manifest);
   const diff = await diffFolder(folder, manifest, { rules: instance.rules, ignored: known?.ignored });
@@ -1764,12 +1765,14 @@ function registerPublishHandlers() {
   ipcMain.handle("publish:state", async () => {
     const client = await publishSession();
     publishInstances = await client.instances();
-    return { instances: publishInstances.map((item) => item.name), folders: store.get("publishFolders") || {} };
+    const folders = store.get("publishFolders") || {};
+    return { instances: publishInstances.map((item) => item.name), folders, missing: Object.keys(folders).filter((name) => !fs.existsSync(folders[name])) };
   });
   ipcMain.handle("publish:choose", async (_, name) => {
     await publishSession();
     if (!publishInstances.some((item) => item.name === name)) throw new Error("Choisis d'abord une instance.");
-    const result = await dialog.showOpenDialog(mainWindow, { title: "Dossier local a surveiller", properties: ["openDirectory"] });
+    const last = (store.get("publishFolders") || {})[name]; // jamais le dossier d'une autre instance
+    const result = await dialog.showOpenDialog(mainWindow, { title: `Dossier local a surveiller pour ${name}`, properties: ["openDirectory"], ...(last && fs.existsSync(last) ? { defaultPath: last } : {}) });
     if (result.canceled || !result.filePaths[0]) return null;
     store.set("publishFolders", { ...(store.get("publishFolders") || {}), [String(name)]: result.filePaths[0] });
     publishPending = null;

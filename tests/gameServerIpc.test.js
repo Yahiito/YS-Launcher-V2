@@ -104,6 +104,33 @@ test("connexion unique de la 1.0.36 : jamais attribuee seule, rattachee ou effac
   assert.strictEqual(data.size, 0);
 });
 
+test("chaque instance garde son dossier, meme sans « Se souvenir » et apres « Oublier »", async () => {
+  const data = new Map();
+  const alpha = local({ "mods/a.jar": "a" });
+  const beta = local({ "mods/b.jar": "b" });
+  await launch(data, { folder: alpha })["game:choose"]("Alpha");
+  await launch(data, { folder: beta })["game:choose"]("Beta");
+  const game = launch(data); // apres fermeture du launcher
+  assert.strictEqual((await game["game:state"]("Alpha")).folder, alpha);
+  assert.strictEqual((await game["game:state"]("Beta")).folder, beta);
+  assert.strictEqual((await game["game:forget"]("Alpha")).folder, alpha);
+  const seen = [];
+  const handlers = {};
+  registerGameServer({
+    ipcMain: { handle: (name, fn) => { handlers[name] = (input) => fn({}, input); } },
+    dialog: { showOpenDialog: async (_, options) => { seen.push(options.defaultPath); return { canceled: true, filePaths: [] }; } },
+    store: { get: (k) => data.get(k), set: (k, v) => data.set(k, v), delete: (k) => data.delete(k) },
+    safeStorage, requireAdmin: async () => {}, listInstances: async () => ["Alpha", "Beta"], getWindow: () => null, notify: () => {}, lock: (task) => task()
+  });
+  await handlers["game:choose"]("Beta");
+  fs.rmSync(beta, { recursive: true });
+  await handlers["game:choose"]("Beta");
+  assert.deepStrictEqual(seen, [beta, undefined]);
+  const gone = await handlers["game:state"]("Beta");
+  assert.strictEqual(gone.folder, beta);
+  assert.match(gone.folderError, /n'existe plus/);
+});
+
 test("dossier « mods » choisi par erreur ou aucun dossier coche", async () => {
   const parent = local({ "mods/a.jar": "a" });
   const game = launch(new Map(), { folder: path.join(parent, "mods") });
