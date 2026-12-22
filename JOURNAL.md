@@ -49,3 +49,6 @@
 - Hors mods, on ne refuse que les types dangereux (pas la liste blanche du site, sinon les scripts .js de kubejs seraient bloqués).
 - Pas testé : vrai serveur BoxToPlay.
 - Chemins des dossiers gardés par instance et par destination (indépendants de « Se souvenir » et « Oublier ») ; « Choisir le dossier » s’ouvre sur le dernier ; dossier disparu signalé.
+
+## Version 1.0.37 publiée (confirmée par Yahiito)
+- Serveur de jeu : connexion et dossier par instance, envoi du dossier parent. Publiée sans essai sur le vrai serveur BoxToPlay.
