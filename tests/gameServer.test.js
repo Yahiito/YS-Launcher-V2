@@ -54,7 +54,7 @@ test("dossier parent : tous les dossiers vont a la racine ; mondes refuses en lo
   const { client } = await login(server);
   const root = folder({
     "mods/a.jar": "a", "config/c.toml": "v=22", "kubejs/s.js": "js", "defaultconfigs/d.toml": "d",
-    "MonUnivers/note.txt": "n", "cache/x/y.txt": "y", "carte/data/level.dat": "l", "partie/playerdata/p.dat": "p",
+    "MonUnivers/note.txt": "n", "cache/x/y.txt": "y", "carte/data/level.dat": "l", "morceau/a/b/region/r.0.0.mca": "r", "config/lapapeterie_acces.json": "locale", "partie/playerdata/p.dat": "p",
     "Logs/a.txt": "a", ".secret/a.txt": "a", "server.properties": "level-name=autre", "ops.json": "[]"
   });
   const diff = await diffServer(root, client, {});
@@ -62,7 +62,7 @@ test("dossier parent : tous les dossiers vont a la racine ; mondes refuses en lo
   assert.deepStrictEqual(diff.modify.map((f) => f.path), ["Config/c.toml"]); // casse du serveur
   assert.deepStrictEqual(diff.folders.sort(), ["Config", "defaultconfigs", "kubejs", "mods"]);
   const refused = diff.skipped.map((f) => f.path).sort();
-  assert.deepStrictEqual(refused, [".secret/", "Logs/", "MonUnivers/", "cache/", "carte/", "partie/"]);
+  assert.deepStrictEqual(refused, [".secret/", "Logs/", "MonUnivers/", "cache/", "carte/", "config/lapapeterie_acces.json", "morceau/", "partie/"]);
   await sendServer(client, { files: [...diff.add, ...diff.modify], removals: diff.remove }, { folders: diff.folders });
   assert.strictEqual(server.text("kubejs/s.js"), "js");
   assert.strictEqual(server.text("Config/c.toml"), "v=22");

@@ -93,7 +93,7 @@ async function connectServer({ host, port, user, password }, { approve, pinned =
 
 /* ---------- Comparaison ---------- */
 
-/* Un level.dat a n'importe quelle profondeur, ou region, playerdata... en haut : c'est un monde. */
+/* level.dat, region, playerdata... a n'importe quelle profondeur : c'est un monde (dans le doute, on refuse). */
 async function looksLikeWorld(directory) {
   const entries = await fs.promises.readdir(directory, { withFileTypes: true });
   if (isWorld(entries.map((entry) => entry.name))) return true;
@@ -101,7 +101,7 @@ async function looksLikeWorld(directory) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     const full = path.join(directory, entry.name);
     const inside = await fs.promises.readdir(full);
-    if (isWorld(inside) || (await scanFolder(full)).some((file) => /(^|\/)level\.dat$/i.test(file.path))) return true;
+    if (isWorld(inside) || (await scanFolder(full)).some((file) => isWorld(file.path.split("/")))) return true;
   }
   return false;
 }
