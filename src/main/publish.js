@@ -110,4 +110,4 @@ async function diffFolder(folder, remote, instance) {
   return result;
 }
 
-module.exports = { refusal, ignoreFilter, scanFolder, diffFolder, hashFile };
+module.exports = { refusal, ignoreFilter, scanFolder, diffFolder, hashFile, FORBIDDEN };

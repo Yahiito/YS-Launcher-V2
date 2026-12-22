@@ -252,7 +252,17 @@
               <button id="publish-send" type="button" class="primary hidden">Envoyer</button>
             </div>
             <div id="game-panel" class="panel publish-panel hidden">
-              <p class="muted">Envoi par FTP vers le serveur BoxToPlay : les mods, et la config si tu coches la case. Mondes, server.properties, ops, whitelist, bans et logs ne sont jamais touchés.</p>
+              <p class="muted">Envoi par FTP vers le serveur de jeu. Choisis le dossier qui <b>contient</b> mods, config… : par exemple « Serveur », avec Serveur/mods et Serveur/config, envoyés dans /mods et /config. Les fichiers posés à la racine, les mondes, logs et sauvegardes ne sont jamais envoyés. Seuls des jars de mods peuvent être supprimés.</p>
+              <div class="publish-row">
+                <select id="game-instance" aria-label="Instance du serveur de jeu"></select>
+              </div>
+              <div id="game-legacy" class="hidden">
+                <p id="game-legacy-text" class="message"></p>
+                <div class="publish-row">
+                  <button id="game-adopt" type="button" class="secondary"></button>
+                  <button id="game-discard" type="button" class="secondary">L’effacer</button>
+                </div>
+              </div>
               <div class="publish-row">
                 <input id="game-host" type="text" placeholder="Hôte" aria-label="Hôte" autocomplete="off" spellcheck="false">
                 <input id="game-port" type="number" min="1" max="65535" placeholder="Port" aria-label="Port">
@@ -268,7 +278,7 @@
                 <button id="game-analyze" type="button" class="secondary">Analyser</button>
               </div>
               <div id="game-folder" class="tiny-label"></div>
-              <label class="publish-removals"><input id="game-config" type="checkbox"> <span>Envoyer aussi le dossier config (rien n’y est supprimé)</span></label>
+              <div id="game-folders" class="publish-row"></div>
               <p id="game-message" class="message"></p>
               <progress id="game-progress" class="hidden" max="100" value="0"></progress>
               <ul id="game-list" class="publish-list"></ul>

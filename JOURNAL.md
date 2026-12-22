@@ -42,3 +42,9 @@
 
 ## Version 1.0.36 publiée (confirmée par Yahiito)
 - Envoi vers le serveur de jeu par FTP (admins). Publiée sans essai sur le vrai serveur BoxToPlay.
+
+## 2026-12-22 — Serveur de jeu : une connexion par instance, dossier parent (non publié)
+- Chaque instance (nom de dossier du site) a sa connexion, son dossier, son certificat et ses empreintes ; l'aperçu d'une instance ne peut pas être envoyé vers une autre. La connexion unique de la 1.0.36 est à rattacher ou effacer à la main.
+- On choisit le dossier parent : mods, config, kubejs, defaultconfigs, datapacks… vont à la racine, avec une case par dossier. Refusés : mondes (nom, contenu ou level-name), logs, crash-reports, backups, libraries, versions, saves, noms en « . », types de fichiers dangereux. Fichiers à la racine non envoyés. Suppressions : jars de mods seulement.
+- Hors mods, on ne refuse que les types dangereux (pas la liste blanche du site, sinon les scripts .js de kubejs seraient bloqués).
+- Pas testé : vrai serveur BoxToPlay.

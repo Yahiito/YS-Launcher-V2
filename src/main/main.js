@@ -1786,6 +1786,10 @@ function registerPublishHandlers() {
     safeStorage,
     // Meme controle que l'envoi vers le site : le serveur du site doit reconnaitre l'administrateur.
     requireAdmin: async () => { await publishSession(); },
+    listInstances: async () => {
+      if (!publishInstances.length) publishInstances = await (await publishSession()).instances();
+      return publishInstances.map((item) => item.name);
+    },
     getWindow: () => mainWindow,
     notify: (event) => send("publish:event", event),
     lock: async (task) => {

@@ -415,11 +415,10 @@ function setupPublish() {
   });
 }
 
-/* ---------- Serveur de jeu (FTP) ---------- */
+/* ---------- Serveur de jeu (FTP), une connexion par instance ---------- */
 
 const gameEl = (id) => document.getElementById(`game-${id}`);
 let gameWorking = false;
-let gameFolder = "";
 
 function gameMessage(text, error = false) {
   setMessage(gameEl("message"), text, error);
@@ -432,7 +431,20 @@ function clearGamePreview() {
   gameEl("removals").checked = false;
 }
 
+/* Changer d'instance vide tout : rien d'une instance ne doit rester a l'ecran pour une autre. */
+function clearGameFields() {
+  for (const id of ["host", "port", "user", "password"]) gameEl(id).value = "";
+  gameEl("password").placeholder = "Mot de passe";
+  gameEl("remember").checked = false;
+  gameEl("folder").textContent = "";
+  gameEl("folders").innerHTML = "";
+  gameEl("legacy").classList.add("hidden");
+  clearGamePreview();
+  gameMessage("");
+}
+
 function showGameState(next) {
+  if (next.instance !== gameEl("instance").value) return; // reponse d'une instance quittee entre-temps
   gameEl("host").value = next.host;
   gameEl("port").value = next.port;
   gameEl("user").value = next.user;
@@ -443,8 +455,31 @@ function showGameState(next) {
   gameEl("remember-label").textContent = next.canRemember
     ? "Se souvenir sur ce PC (chiffré)"
     : "Se souvenir sur ce PC : impossible, chiffrement indisponible";
-  gameFolder = next.folder;
-  gameEl("folder").textContent = gameFolder || "Aucun dossier choisi (ex. Modpacks/Minecolonie/Serveur).";
+  gameEl("folder").textContent = next.folder || "Aucun dossier choisi.";
+  gameEl("folders").innerHTML = next.folders.map((name) => `<label><input type="checkbox" value="${escapeHtml(name)}" checked> ${escapeHtml(name)}</label>`).join("")
+    + next.refused.map((item) => `<small>${escapeHtml(item.name)} : ${escapeHtml(item.reason)}</small>`).join(" ");
+  const legacy = next.legacy;
+  gameEl("legacy").classList.toggle("hidden", !legacy);
+  if (legacy) {
+    gameEl("legacy-text").textContent = legacy.unreadable
+      ? "L'ancienne connexion enregistrée était illisible : elle a été effacée."
+      : `Une connexion enregistrée avant (${legacy.user} sur ${legacy.host}, port ${legacy.port}) n'est rattachée à aucune instance.`;
+    gameEl("adopt").textContent = `La rattacher à « ${next.instance} »`;
+    gameEl("adopt").classList.toggle("hidden", Boolean(legacy.unreadable) || Boolean(next.host));
+    gameEl("discard").classList.toggle("hidden", Boolean(legacy.unreadable));
+  }
+  if (next.folderError) gameMessage(next.folderError, true);
+}
+
+async function loadGameInstance() {
+  clearGameFields();
+  const instance = gameEl("instance").value;
+  if (!instance) return;
+  try {
+    showGameState(await window.ys.gameState(instance));
+  } catch (error) {
+    gameMessage(errorText(error), true);
+  }
 }
 
 async function showPublishTarget(game) {
@@ -454,12 +489,18 @@ async function showPublishTarget(game) {
   document.getElementById("target-site").className = `${game ? "secondary" : "primary"} small`;
   document.getElementById("target-game").className = `${game ? "primary" : "secondary"} small`;
   if (!game) return;
-  clearGamePreview();
-  gameMessage("");
+  clearGameFields();
+  gameMessage("Connexion au site...");
   try {
-    showGameState(await window.ys.gameState());
+    const { instances } = await window.ys.publishState();
+    const select = gameEl("instance");
+    const previous = select.value;
+    select.innerHTML = instances.map((name) => `<option>${escapeHtml(name)}</option>`).join("");
+    if (instances.includes(previous)) select.value = previous;
+    await loadGameInstance();
   } catch (error) {
-    gameMessage(errorText(error), true);
+    gameEl("instance").innerHTML = "";
+    gameMessage(`Impossible de charger les instances : ${errorText(error)}`, true);
   }
 }
 
@@ -477,61 +518,71 @@ function showGamePreview(diff) {
 }
 
 async function runGame(task) {
-  if (gameWorking || publishWorking) return;
+  if (gameWorking || publishWorking || !gameEl("instance").value) return;
   gameWorking = true;
-  const buttons = ["analyze", "send", "choose", "forget"].map(gameEl);
-  buttons.forEach((button) => { button.disabled = true; });
+  const controls = ["instance", "analyze", "send", "choose", "forget", "adopt", "discard"].map(gameEl);
+  controls.forEach((control) => { control.disabled = true; });
   try {
-    await task();
+    await task(gameEl("instance").value);
   } catch (error) {
     gameMessage(errorText(error), true);
   } finally {
     gameWorking = false;
-    buttons.forEach((button) => { button.disabled = false; });
+    controls.forEach((control) => { control.disabled = false; });
     gameEl("progress").classList.add("hidden");
   }
 }
 
-const analyzeGame = () => runGame(async () => {
+const analyzeGame = () => runGame(async (instance) => {
   clearGamePreview();
-  gameMessage("Connexion au serveur...");
-  const input = { host: gameEl("host").value, port: gameEl("port").value, user: gameEl("user").value, password: gameEl("password").value, remember: gameEl("remember").checked, includeConfig: gameEl("config").checked };
+  gameMessage(`Connexion au serveur de « ${instance} »...`);
+  const folders = [...gameEl("folders").querySelectorAll("input:checked")].map((input) => input.value);
+  const input = { instance, folders, host: gameEl("host").value, port: gameEl("port").value, user: gameEl("user").value, password: gameEl("password").value, remember: gameEl("remember").checked };
   const diff = await window.ys.gameAnalyze(input);
   gameEl("password").value = "";
   gameEl("password").placeholder = "Mot de passe déjà saisi";
-  gameMessage(`${diff.encrypted ? "Connexion chiffrée." : "Connexion NON chiffrée."} ${showGamePreview(diff)}`);
+  gameMessage(`${instance} : ${diff.encrypted ? "connexion chiffrée." : "connexion NON chiffrée."} ${showGamePreview(diff)}`);
 });
 
-const sendGame = () => runGame(async () => {
-  const result = await window.ys.gameSend({ removals: gameEl("removals").checked, resend: gameEl("resend").checked });
+const sendGame = () => runGame(async (instance) => {
+  const result = await window.ys.gameSend({ instance, removals: gameEl("removals").checked, resend: gameEl("resend").checked });
   if (result.canceled) return gameMessage("Envoi annulé.");
   if (result.changed) return gameMessage(`Les fichiers ont changé depuis l'aperçu : vérifie la nouvelle liste puis renvoie. ${showGamePreview(result.changed)}`, true);
   clearGamePreview();
   const leftovers = result.leftovers?.length ? ` Anciennes copies à effacer à la main : ${result.leftovers.join(", ")}.` : "";
-  gameMessage(`${result.sent} fichier(s) envoyé(s), ${result.removed} supprimé(s). Pense à redémarrer le serveur.${leftovers}`);
+  gameMessage(`${instance} : ${result.sent} fichier(s) envoyé(s), ${result.removed} supprimé(s). Pense à redémarrer le serveur.${leftovers}`);
 });
 
 function setupGameServer() {
-  gameEl("panel").querySelectorAll("#game-host, #game-port, #game-user, #game-config").forEach((input) => input.addEventListener("change", clearGamePreview));
+  gameEl("panel").querySelectorAll("#game-host, #game-port, #game-user").forEach((input) => input.addEventListener("change", clearGamePreview));
+  gameEl("folders").addEventListener("change", clearGamePreview);
+  gameEl("instance").addEventListener("change", loadGameInstance);
   document.getElementById("target-site").addEventListener("click", () => showPublishTarget(false));
   document.getElementById("target-game").addEventListener("click", () => showPublishTarget(true));
   gameEl("remember").addEventListener("change", () => {
-    if (!gameEl("remember").checked) window.ys.gameUnremember().catch((error) => gameMessage(errorText(error), true));
+    if (!gameEl("remember").checked) window.ys.gameUnremember(gameEl("instance").value).catch((error) => gameMessage(errorText(error), true));
   });
   gameEl("analyze").addEventListener("click", analyzeGame);
   gameEl("send").addEventListener("click", sendGame);
-  gameEl("forget").addEventListener("click", () => runGame(async () => {
-    showGameState(await window.ys.gameForget());
-    clearGamePreview();
-    gameMessage("Identifiants oubliés.");
+  gameEl("forget").addEventListener("click", () => runGame(async (instance) => {
+    const next = await window.ys.gameForget(instance);
+    clearGameFields();
+    showGameState(next);
+    gameMessage(`Identifiants de « ${instance} » oubliés.`);
   }));
-  gameEl("choose").addEventListener("click", () => runGame(async () => {
-    const folder = await window.ys.gameChoose();
-    if (!folder) return;
-    gameFolder = folder;
-    gameEl("folder").textContent = folder;
-    clearGamePreview();
-    gameMessage("");
+  for (const [id, call, done] of [["adopt", "gameAdopt", "Connexion rattachée."], ["discard", "gameDiscard", "Ancienne connexion effacée."]]) {
+    gameEl(id).addEventListener("click", () => runGame(async (instance) => {
+      const next = await window.ys[call](instance);
+      clearGameFields();
+      showGameState(next);
+      gameMessage(done);
+    }));
+  }
+  gameEl("choose").addEventListener("click", () => runGame(async (instance) => {
+    const next = await window.ys.gameChoose(instance);
+    if (!next) return;
+    clearGameFields();
+    showGameState(next);
   }));
 }
 

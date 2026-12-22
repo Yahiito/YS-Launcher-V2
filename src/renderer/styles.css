@@ -1520,5 +1520,7 @@ progress {
 .publish-removals { display: flex; gap: 8px; align-items: center; }
 .publish-removals input { width: auto; flex: none; }
 .publish-target { margin-bottom: 10px; }
+#game-folders label { display: flex; gap: 6px; align-items: center; margin-right: 8px; }
+#game-folders input { flex: none; width: auto; min-width: 0; }
 .publish-row input { flex: 1; min-width: 160px; }
 .publish-row input[type="number"] { flex: 0 0 110px; min-width: 0; }
