@@ -13,37 +13,67 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
 
   const canRemember = () => safeStorage.isEncryptionAvailable()
     && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend?.() === "basic_text");
-  const saved = () => store.get("gameServer") || {};
   const keyOf = (s) => `${s.user}@${s.host}:${s.port}`;
+  /* Identifiants de la session en cours, en memoire seulement. */
+  let session = null;
 
-  function storedPassword() {
-    const { password } = saved();
-    if (!password || !canRemember()) return "";
+  /* Ce qui est garde sur le PC : un seul bloc chiffre, et seulement si l'admin coche « Se souvenir ». */
+  function saved() {
+    const entry = store.get("gameServer");
+    if (!entry) return null;
     try {
-      return safeStorage.decryptString(Buffer.from(password, "base64"));
+      if (entry.data && canRemember()) return JSON.parse(safeStorage.decryptString(Buffer.from(entry.data, "base64")));
     } catch {
-      return "";
+      // illisible : on l'efface
     }
+    erase();
+    return null;
+  }
+  function erase() {
+    store.delete("gameServer");
+    store.delete("gameServerMemory");
+  }
+  function persist() {
+    if (session?.remember && canRemember()) {
+      const { remember, ...kept } = session;
+      store.set("gameServer", { data: safeStorage.encryptString(JSON.stringify(kept)).toString("base64") });
+    } else erase();
+  }
+  function current() {
+    if (!session) {
+      const kept = saved();
+      if (kept) session = { ...kept, remember: true };
+    }
+    return session;
   }
 
   function state() {
-    const s = saved();
-    return { host: s.host || "", port: s.port || 21, user: s.user || "", hasPassword: Boolean(storedPassword()), canRemember: canRemember(), folder: store.get("gameServerFolder") || "" };
+    const s = current();
+    return { host: s?.host || "", port: s?.port || "", user: s?.user || "", hasPassword: Boolean(s?.password), remember: Boolean(s?.remember), canRemember: canRemember(), folder: store.get("gameServerFolder") || "" };
   }
 
   function readSettings(input) {
     const host = String(input?.host || "").trim().replace(/^ftps?:\/\//i, "").replace(/\/+$/, "");
-    const port = Number(input?.port || 21);
+    const portText = String(input?.port ?? "").trim();
+    const port = Number(portText);
     const user = String(input?.user || "").trim();
-    if (!host || /[\s/\\@]/.test(host)) throw new Error("Adresse du serveur invalide (sans « ftp:// » ni dossier).");
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Port invalide.");
-    if (!user || /[\r\n]/.test(user)) throw new Error("Identifiant manquant.");
-    const settings = { host, port, user };
-    const same = saved().host && keyOf(saved()) === keyOf(settings);
-    const password = String(input?.password || "") || (same ? storedPassword() : "");
+    if (!host) throw new Error("Saisis l'hote.");
+    if (/[\s/\\@]/.test(host)) throw new Error("Hote invalide (sans « ftp:// » ni dossier).");
+    if (!user) throw new Error("Saisis le nom d'utilisateur.");
+    if (/[\r\n]/.test(user)) throw new Error("Nom d'utilisateur invalide.");
+    const known = current();
+    const same = Boolean(known) && keyOf(known) === keyOf({ host, port, user });
+    const password = String(input?.password || "") || (same ? known.password : "");
     if (!password) throw new Error("Saisis le mot de passe.");
     if (/[\r\n]/.test(password)) throw new Error("Mot de passe invalide.");
-    return { ...settings, password, pinned: same ? saved().pinned || null : null, wasEncrypted: same && Boolean(saved().encrypted) };
+    if (!portText) throw new Error("Saisis le port.");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Port invalide : un nombre de 1 a 65535.");
+    return {
+      host, port, user, password,
+      remember: input?.remember === true,
+      pinned: same ? known.pinned || null : null,
+      wasEncrypted: same && Boolean(known.encrypted)
+    };
   }
 
   async function ask(message, detail, button) {
@@ -66,14 +96,22 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
     return connectServer(settings, { approve, pinned: grants.fingerprint || settings.pinned });
   }
 
+  /* Apres une connexion reussie. */
   function remember(settings, connection) {
-    const entry = { host: settings.host, port: settings.port, user: settings.user, encrypted: connection.encrypted };
-    if (connection.fingerprint) entry.pinned = connection.fingerprint;
-    if (canRemember()) entry.password = safeStorage.encryptString(settings.password).toString("base64");
-    store.set("gameServer", entry);
+    const { host, port, user, password } = settings;
+    const known = current();
+    const same = Boolean(known) && keyOf(known) === keyOf(settings);
+    session = {
+      host, port, user, password,
+      remember: settings.remember,
+      encrypted: connection.encrypted,
+      pinned: connection.fingerprint || null,
+      memory: same ? known.memory || {} : {}
+    };
+    persist();
   }
 
-  const memoryFor = (settings) => (store.get("gameServerMemory") || {})[keyOf(settings)] || {};
+  const memoryFor = (settings) => (session && keyOf(session) === keyOf(settings) ? session.memory : {});
   const brief = (diff) => {
     const list = (files) => files.map(({ path, size, reason }) => ({ path, size, reason }));
     return { add: list(diff.add), modify: list(diff.modify), remove: list(diff.remove), unverified: list(diff.unverified), skipped: diff.skipped, same: diff.same };
@@ -94,7 +132,7 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
       remember(settings, connection);
       const diff = await diffServer(folder, connection.client, { includeConfig, memory: memoryFor(settings) });
       pending = { settings, grants, folder, includeConfig, diff };
-      return { ...brief(diff), encrypted: connection.encrypted, saved: canRemember() };
+      return { ...brief(diff), encrypted: connection.encrypted };
     } finally {
       connection.client.close();
     }
@@ -137,7 +175,10 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
       });
       const memory = { ...memoryFor(settings), ...result.memory };
       for (const file of removals) delete memory[file.path];
-      store.set("gameServerMemory", { ...(store.get("gameServerMemory") || {}), [keyOf(settings)]: memory });
+      if (session && keyOf(session) === keyOf(settings)) {
+        session.memory = memory;
+        persist();
+      }
       return { sent: result.sent, removed: result.removed, leftovers: result.leftovers };
     } finally {
       for (const client of clients) client.close();
@@ -151,8 +192,15 @@ function registerGameServer({ ipcMain, dialog, store, safeStorage, requireAdmin,
   ipcMain.handle("game:forget", async () => {
     await requireAdmin();
     pending = null;
-    store.delete("gameServer");
+    session = null;
+    erase();
     return state();
+  });
+  /* Case « Se souvenir » decochee : ce qui etait sur le PC est efface tout de suite. */
+  ipcMain.handle("game:unremember", async () => {
+    await requireAdmin();
+    if (current()) session.remember = false;
+    erase();
   });
   ipcMain.handle("game:choose", async () => {
     await requireAdmin();

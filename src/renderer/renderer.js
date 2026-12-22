@@ -437,10 +437,12 @@ function showGameState(next) {
   gameEl("port").value = next.port;
   gameEl("user").value = next.user;
   gameEl("password").value = "";
-  gameEl("password").placeholder = next.hasPassword ? "Mot de passe enregistré" : "Mot de passe";
-  gameEl("remember").textContent = next.canRemember
-    ? "Le mot de passe est enregistré chiffré sur ce PC après une connexion réussie."
-    : "Chiffrement indisponible sur ce PC : le mot de passe ne sera pas enregistré.";
+  gameEl("password").placeholder = next.hasPassword ? "Mot de passe déjà saisi" : "Mot de passe";
+  gameEl("remember").checked = next.remember;
+  gameEl("remember").disabled = !next.canRemember;
+  gameEl("remember-label").textContent = next.canRemember
+    ? "Se souvenir sur ce PC (chiffré)"
+    : "Se souvenir sur ce PC : impossible, chiffrement indisponible";
   gameFolder = next.folder;
   gameEl("folder").textContent = gameFolder || "Aucun dossier choisi (ex. Modpacks/Minecolonie/Serveur).";
 }
@@ -493,12 +495,10 @@ async function runGame(task) {
 const analyzeGame = () => runGame(async () => {
   clearGamePreview();
   gameMessage("Connexion au serveur...");
-  const input = { host: gameEl("host").value, port: gameEl("port").value, user: gameEl("user").value, password: gameEl("password").value, includeConfig: gameEl("config").checked };
+  const input = { host: gameEl("host").value, port: gameEl("port").value, user: gameEl("user").value, password: gameEl("password").value, remember: gameEl("remember").checked, includeConfig: gameEl("config").checked };
   const diff = await window.ys.gameAnalyze(input);
-  if (diff.saved) {
-    gameEl("password").value = "";
-    gameEl("password").placeholder = "Mot de passe enregistré";
-  }
+  gameEl("password").value = "";
+  gameEl("password").placeholder = "Mot de passe déjà saisi";
   gameMessage(`${diff.encrypted ? "Connexion chiffrée." : "Connexion NON chiffrée."} ${showGamePreview(diff)}`);
 });
 
@@ -515,6 +515,9 @@ function setupGameServer() {
   gameEl("panel").querySelectorAll("#game-host, #game-port, #game-user, #game-config").forEach((input) => input.addEventListener("change", clearGamePreview));
   document.getElementById("target-site").addEventListener("click", () => showPublishTarget(false));
   document.getElementById("target-game").addEventListener("click", () => showPublishTarget(true));
+  gameEl("remember").addEventListener("change", () => {
+    if (!gameEl("remember").checked) window.ys.gameUnremember().catch((error) => gameMessage(errorText(error), true));
+  });
   gameEl("analyze").addEventListener("click", analyzeGame);
   gameEl("send").addEventListener("click", sendGame);
   gameEl("forget").addEventListener("click", () => runGame(async () => {

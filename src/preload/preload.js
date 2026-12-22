@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("ys", {
   publishSend: (payload) => ipcRenderer.invoke("publish:send", payload),
   gameState: () => ipcRenderer.invoke("game:state"),
   gameForget: () => ipcRenderer.invoke("game:forget"),
+  gameUnremember: () => ipcRenderer.invoke("game:unremember"),
   gameChoose: () => ipcRenderer.invoke("game:choose"),
   gameAnalyze: (input) => ipcRenderer.invoke("game:analyze", input),
   gameSend: (input) => ipcRenderer.invoke("game:send", input),

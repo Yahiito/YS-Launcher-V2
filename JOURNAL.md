@@ -38,3 +38,4 @@
 - Même nom et même taille sans envoi mémorisé : listé « non vérifié » (config de moins de 1 Mo : comparée pour de vrai).
 - Testé avec un faux serveur FTP local seulement. Pas testé : vrai serveur BoxToPlay, gros fichiers, macOS/Linux.
 - README inchangé : Yahiito en a fait retirer les fonctions admin.
+- Connexion : hôte, nom d’utilisateur, mot de passe et port à saisir, rien de prérempli. Case « Se souvenir sur ce PC » décochée par défaut ; cochée, tout est gardé dans un seul bloc chiffré (bouton « Oublier »).

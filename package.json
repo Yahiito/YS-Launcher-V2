@@ -19,7 +19,7 @@
   "scripts": {
     "start": "cross-env NODE_ENV=development electron .",
     "dev": "cross-env NODE_ENV=development electron .",
-    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js tests/siteHost.test.js tests/gameServer.test.js",
+    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js tests/siteHost.test.js tests/gameServer.test.js tests/gameServerIpc.test.js",
     "build": "node scripts/sync-version.js && electron-builder --publish never",
     "release": "electron-builder --publish always"
   },

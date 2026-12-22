@@ -254,15 +254,15 @@
             <div id="game-panel" class="panel publish-panel hidden">
               <p class="muted">Envoi par FTP vers le serveur BoxToPlay : les mods, et la config si tu coches la case. Mondes, server.properties, ops, whitelist, bans et logs ne sont jamais touchés.</p>
               <div class="publish-row">
-                <input id="game-host" type="text" placeholder="Adresse FTP" aria-label="Adresse FTP" spellcheck="false">
-                <input id="game-port" type="number" min="1" max="65535" value="21" aria-label="Port">
+                <input id="game-host" type="text" placeholder="Hôte" aria-label="Hôte" autocomplete="off" spellcheck="false">
+                <input id="game-port" type="number" min="1" max="65535" placeholder="Port" aria-label="Port">
               </div>
               <div class="publish-row">
-                <input id="game-user" type="text" placeholder="Identifiant" aria-label="Identifiant" autocomplete="off" spellcheck="false">
+                <input id="game-user" type="text" placeholder="Nom d’utilisateur" aria-label="Nom d’utilisateur" autocomplete="off" spellcheck="false">
                 <input id="game-password" type="password" placeholder="Mot de passe" aria-label="Mot de passe" autocomplete="off">
                 <button id="game-forget" type="button" class="secondary">Oublier</button>
               </div>
-              <div id="game-remember" class="tiny-label"></div>
+              <label class="publish-removals"><input id="game-remember" type="checkbox"> <span id="game-remember-label">Se souvenir sur ce PC</span></label>
               <div class="publish-row">
                 <button id="game-choose" type="button" class="secondary">Choisir le dossier</button>
                 <button id="game-analyze" type="button" class="secondary">Analyser</button>
