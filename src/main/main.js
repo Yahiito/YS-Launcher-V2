@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog, nativeImage } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, nativeImage, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { CancellationToken } = require("builder-util-runtime");
 const Store = require("electron-store");
@@ -14,6 +14,7 @@ const { compileRules } = require("./rules");
 const { pickSite } = require("./siteHost");
 const { diffFolder } = require("./publish");
 const { createClient } = require("./publishApi");
+const { registerGameServer } = require("./gameServerIpc");
 const { prepareVerified, saveHashCache, rememberFiles } = require("./sync");
 
 // Le launcher s'appelait "Y&S Launcher V2" : on garde son dossier de donnees (comptes, parametres).
@@ -1777,6 +1778,25 @@ function registerPublishHandlers() {
   ipcMain.handle("publish:analyze", async (_, name) => {
     if (publishBusy) throw new Error("Envoi en cours.");
     return analyzePublish(String(name || ""));
+  });
+  registerGameServer({
+    ipcMain,
+    dialog,
+    store,
+    safeStorage,
+    // Meme controle que l'envoi vers le site : le serveur du site doit reconnaitre l'administrateur.
+    requireAdmin: async () => { await publishSession(); },
+    getWindow: () => mainWindow,
+    notify: (event) => send("publish:event", event),
+    lock: async (task) => {
+      if (publishBusy) throw new Error("Envoi en cours.");
+      publishBusy = true;
+      try {
+        return await task();
+      } finally {
+        publishBusy = false;
+      }
+    }
   });
   ipcMain.handle("publish:send", async (_, payload) => {
     if (publishBusy) throw new Error("Envoi en cours.");

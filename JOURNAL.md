@@ -30,3 +30,11 @@
 
 ## 2026-12-20 — Version 1.0.35 publiée (confirmée par Yahiito)
 - Le launcher utilise la-papeterie.fr (lapepterie.com en secours). Connexion admin et envoi sur Test ArdaCraft : pas testés avec un vrai compte.
+
+## 2026-12-22 — Envoi vers le serveur de jeu (FTP BoxToPlay), non publié
+- Onglet « Fichiers » > « Serveur de jeu » : mods (jars à la racine) et config sur case cochée (jamais de suppression, clé lapapeterie_acces jamais envoyée). Tout le reste est interdit dans le code.
+- FTPS explicite d'abord ; sinon accord demandé avant d'envoyer en clair. Certificat non vérifiable : accord demandé, empreinte retenue. Mot de passe chiffré avec safeStorage, jamais renvoyé à la page.
+- Envoi sous nom temporaire puis renommage ; en cas d'échec, retour à l'état de départ vérifié par une liste du serveur. Nouvelle dépendance : basic-ftp 6.2.6 (MIT).
+- Même nom et même taille sans envoi mémorisé : listé « non vérifié » (config de moins de 1 Mo : comparée pour de vrai).
+- Testé avec un faux serveur FTP local seulement. Pas testé : vrai serveur BoxToPlay, gros fichiers, macOS/Linux.
+- README inchangé : Yahiito en a fait retirer les fonctions admin.

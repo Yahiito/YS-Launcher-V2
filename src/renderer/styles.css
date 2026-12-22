@@ -1519,3 +1519,6 @@ progress {
 .publish-list .is-remove b, .publish-list .is-skip b { color: var(--danger); }
 .publish-removals { display: flex; gap: 8px; align-items: center; }
 .publish-removals input { width: auto; flex: none; }
+.publish-target { margin-bottom: 10px; }
+.publish-row input { flex: 1; min-width: 160px; }
+.publish-row input[type="number"] { flex: 0 0 110px; min-width: 0; }

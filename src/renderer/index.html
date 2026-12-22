@@ -233,7 +233,11 @@
 
           <section id="publish-view" class="content-view hidden">
             <div class="section-head"><h2>Envoyer des fichiers</h2></div>
-            <div class="panel publish-panel">
+            <div class="publish-row publish-target">
+              <button id="target-site" type="button" class="primary small">Instances du site</button>
+              <button id="target-game" type="button" class="secondary small">Serveur de jeu</button>
+            </div>
+            <div id="publish-site-panel" class="panel publish-panel">
               <p class="muted">Le dossier choisi doit avoir la même organisation que l’instance (mods, config…). Rien n’est envoyé sans ta confirmation.</p>
               <div class="publish-row">
                 <select id="publish-instance" aria-label="Instance"></select>
@@ -246,6 +250,31 @@
               <ul id="publish-list" class="publish-list"></ul>
               <label id="publish-removals-box" class="publish-removals hidden"><input id="publish-removals" type="checkbox"> <span id="publish-removals-label"></span></label>
               <button id="publish-send" type="button" class="primary hidden">Envoyer</button>
+            </div>
+            <div id="game-panel" class="panel publish-panel hidden">
+              <p class="muted">Envoi par FTP vers le serveur BoxToPlay : les mods, et la config si tu coches la case. Mondes, server.properties, ops, whitelist, bans et logs ne sont jamais touchés.</p>
+              <div class="publish-row">
+                <input id="game-host" type="text" placeholder="Adresse FTP" aria-label="Adresse FTP" spellcheck="false">
+                <input id="game-port" type="number" min="1" max="65535" value="21" aria-label="Port">
+              </div>
+              <div class="publish-row">
+                <input id="game-user" type="text" placeholder="Identifiant" aria-label="Identifiant" autocomplete="off" spellcheck="false">
+                <input id="game-password" type="password" placeholder="Mot de passe" aria-label="Mot de passe" autocomplete="off">
+                <button id="game-forget" type="button" class="secondary">Oublier</button>
+              </div>
+              <div id="game-remember" class="tiny-label"></div>
+              <div class="publish-row">
+                <button id="game-choose" type="button" class="secondary">Choisir le dossier</button>
+                <button id="game-analyze" type="button" class="secondary">Analyser</button>
+              </div>
+              <div id="game-folder" class="tiny-label"></div>
+              <label class="publish-removals"><input id="game-config" type="checkbox"> <span>Envoyer aussi le dossier config (rien n’y est supprimé)</span></label>
+              <p id="game-message" class="message"></p>
+              <progress id="game-progress" class="hidden" max="100" value="0"></progress>
+              <ul id="game-list" class="publish-list"></ul>
+              <label id="game-resend-box" class="publish-removals hidden"><input id="game-resend" type="checkbox"> <span id="game-resend-label"></span></label>
+              <label id="game-removals-box" class="publish-removals hidden"><input id="game-removals" type="checkbox"> <span id="game-removals-label"></span></label>
+              <button id="game-send" type="button" class="primary hidden">Envoyer sur le serveur</button>
             </div>
           </section>
 

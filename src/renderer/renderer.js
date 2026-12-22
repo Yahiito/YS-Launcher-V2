@@ -399,8 +399,13 @@ function setupPublish() {
   });
   publishEl("analyze").addEventListener("click", analyzePublishFolder);
   publishEl("send").addEventListener("click", sendPublishFolder);
+  setupGameServer();
   window.ys.onPublishEvent?.((event) => {
-    if (event.type === "progress") {
+    if (event.type === "progress" && gameWorking) {
+      gameEl("progress").classList.remove("hidden");
+      gameEl("progress").value = Math.round((event.done / Math.max(event.total, 1)) * 100);
+      gameMessage(`Envoi de ${event.path}...`);
+    } else if (event.type === "progress") {
       publishEl("progress").classList.remove("hidden");
       publishEl("progress").value = Math.round((event.done / Math.max(event.total, 1)) * 100);
       publishMessage(`Envoi de ${event.path}...`);
@@ -408,6 +413,123 @@ function setupPublish() {
       analyzePublishFolder(); // le dossier a change : nouvel apercu (rien n'est envoye)
     }
   });
+}
+
+/* ---------- Serveur de jeu (FTP) ---------- */
+
+const gameEl = (id) => document.getElementById(`game-${id}`);
+let gameWorking = false;
+let gameFolder = "";
+
+function gameMessage(text, error = false) {
+  setMessage(gameEl("message"), text, error);
+}
+
+function clearGamePreview() {
+  gameEl("list").innerHTML = "";
+  for (const id of ["send", "resend-box", "removals-box"]) gameEl(id).classList.add("hidden");
+  gameEl("resend").checked = false;
+  gameEl("removals").checked = false;
+}
+
+function showGameState(next) {
+  gameEl("host").value = next.host;
+  gameEl("port").value = next.port;
+  gameEl("user").value = next.user;
+  gameEl("password").value = "";
+  gameEl("password").placeholder = next.hasPassword ? "Mot de passe enregistré" : "Mot de passe";
+  gameEl("remember").textContent = next.canRemember
+    ? "Le mot de passe est enregistré chiffré sur ce PC après une connexion réussie."
+    : "Chiffrement indisponible sur ce PC : le mot de passe ne sera pas enregistré.";
+  gameFolder = next.folder;
+  gameEl("folder").textContent = gameFolder || "Aucun dossier choisi (ex. Modpacks/Minecolonie/Serveur).";
+}
+
+async function showPublishTarget(game) {
+  if (publishWorking || gameWorking) return;
+  document.getElementById("publish-site-panel").classList.toggle("hidden", game);
+  gameEl("panel").classList.toggle("hidden", !game);
+  document.getElementById("target-site").className = `${game ? "secondary" : "primary"} small`;
+  document.getElementById("target-game").className = `${game ? "primary" : "secondary"} small`;
+  if (!game) return;
+  clearGamePreview();
+  gameMessage("");
+  try {
+    showGameState(await window.ys.gameState());
+  } catch (error) {
+    gameMessage(errorText(error), true);
+  }
+}
+
+function showGamePreview(diff) {
+  clearGamePreview();
+  const rows = (list, label, css) => list.map((file) => `<li class="${css}"><b>${label}</b> ${escapeHtml(file.path)}${file.reason ? ` <small>${escapeHtml(file.reason)}</small>` : ""}</li>`).join("");
+  gameEl("list").innerHTML = rows(diff.add, "Ajout", "is-add") + rows(diff.modify, "Remplacé", "is-modify")
+    + rows(diff.remove, "En trop sur le serveur", "is-remove") + rows(diff.unverified, "Identique ?", "is-skip") + rows(diff.skipped, "Refusé", "is-skip");
+  gameEl("resend-box").classList.toggle("hidden", !diff.unverified.length);
+  gameEl("resend-label").textContent = `Renvoyer aussi les ${diff.unverified.length} fichier(s) de même taille (contenu non vérifié)`;
+  gameEl("removals-box").classList.toggle("hidden", !diff.remove.length);
+  gameEl("removals-label").textContent = `Supprimer les ${diff.remove.length} jar(s) absents de mon dossier (seconde confirmation)`;
+  gameEl("send").classList.toggle("hidden", !(diff.add.length + diff.modify.length + diff.remove.length + diff.unverified.length));
+  return `${diff.add.length} ajout(s), ${diff.modify.length} remplacement(s), ${diff.remove.length} en trop, ${diff.unverified.length} non vérifié(s), ${diff.same} identique(s).`;
+}
+
+async function runGame(task) {
+  if (gameWorking || publishWorking) return;
+  gameWorking = true;
+  const buttons = ["analyze", "send", "choose", "forget"].map(gameEl);
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    await task();
+  } catch (error) {
+    gameMessage(errorText(error), true);
+  } finally {
+    gameWorking = false;
+    buttons.forEach((button) => { button.disabled = false; });
+    gameEl("progress").classList.add("hidden");
+  }
+}
+
+const analyzeGame = () => runGame(async () => {
+  clearGamePreview();
+  gameMessage("Connexion au serveur...");
+  const input = { host: gameEl("host").value, port: gameEl("port").value, user: gameEl("user").value, password: gameEl("password").value, includeConfig: gameEl("config").checked };
+  const diff = await window.ys.gameAnalyze(input);
+  if (diff.saved) {
+    gameEl("password").value = "";
+    gameEl("password").placeholder = "Mot de passe enregistré";
+  }
+  gameMessage(`${diff.encrypted ? "Connexion chiffrée." : "Connexion NON chiffrée."} ${showGamePreview(diff)}`);
+});
+
+const sendGame = () => runGame(async () => {
+  const result = await window.ys.gameSend({ removals: gameEl("removals").checked, resend: gameEl("resend").checked });
+  if (result.canceled) return gameMessage("Envoi annulé.");
+  if (result.changed) return gameMessage(`Les fichiers ont changé depuis l'aperçu : vérifie la nouvelle liste puis renvoie. ${showGamePreview(result.changed)}`, true);
+  clearGamePreview();
+  const leftovers = result.leftovers?.length ? ` Anciennes copies à effacer à la main : ${result.leftovers.join(", ")}.` : "";
+  gameMessage(`${result.sent} fichier(s) envoyé(s), ${result.removed} supprimé(s). Pense à redémarrer le serveur.${leftovers}`);
+});
+
+function setupGameServer() {
+  gameEl("panel").querySelectorAll("#game-host, #game-port, #game-user, #game-config").forEach((input) => input.addEventListener("change", clearGamePreview));
+  document.getElementById("target-site").addEventListener("click", () => showPublishTarget(false));
+  document.getElementById("target-game").addEventListener("click", () => showPublishTarget(true));
+  gameEl("analyze").addEventListener("click", analyzeGame);
+  gameEl("send").addEventListener("click", sendGame);
+  gameEl("forget").addEventListener("click", () => runGame(async () => {
+    showGameState(await window.ys.gameForget());
+    clearGamePreview();
+    gameMessage("Identifiants oubliés.");
+  }));
+  gameEl("choose").addEventListener("click", () => runGame(async () => {
+    const folder = await window.ys.gameChoose();
+    if (!folder) return;
+    gameFolder = folder;
+    gameEl("folder").textContent = folder;
+    clearGamePreview();
+    gameMessage("");
+  }));
 }
 
 function renderAdminAccess() {

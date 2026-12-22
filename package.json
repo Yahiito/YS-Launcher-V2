@@ -19,7 +19,7 @@
   "scripts": {
     "start": "cross-env NODE_ENV=development electron .",
     "dev": "cross-env NODE_ENV=development electron .",
-    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js tests/siteHost.test.js",
+    "test": "node --test tests/rules.test.js tests/sync.test.js tests/publish.test.js tests/publishApi.test.js tests/siteHost.test.js tests/gameServer.test.js",
     "build": "node scripts/sync-version.js && electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
+    "basic-ftp": "^6.2.6",
     "electron-store": "^8.2.0",
     "electron-updater": "^6.6.2",
     "minecraft-java-core": "^4.2.3"
