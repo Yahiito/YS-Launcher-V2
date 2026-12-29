@@ -62,3 +62,6 @@
 - Nouvelles par instance sous les mods optionnels, dates en français, HTML nettoyé.
 - Le vrai news-instances.json est en ligne avec 5 nouvelles pour Minecolonie. Il a été déposé à la main : la page « Publier une news » du site ne gère encore que les nouvelles globales (branche news-instances du site, non testée, non mise en ligne).
 - À droite : amis et nouvelles du launcher, toujours affichés (« Pas de nouvelle pour le moment. » sinon), y compris dans la plus petite fenêtre ; au milieu : l’instance puis ses nouvelles.
+
+## Version 1.0.39 publiée (confirmée par Yahiito)
+- Amis et nouvelles du launcher restent à droite, y compris en petite fenêtre et sans nouvelle globale.
