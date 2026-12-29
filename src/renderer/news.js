@@ -77,10 +77,15 @@
     return parts ? parts[0] * 10000 + parts[1] * 100 + parts[2] : 0;
   };
 
-  /* Epinglees d'abord, puis de la plus recente a la plus ancienne ; a date egale, l'ordre du fichier. */
+  /*
+   * Epinglees d'abord, puis de la plus recente a la plus ancienne. Le site ajoute chaque nouvelle a la fin du
+   * fichier : a date egale, la derniere du fichier passe donc devant. Accepte aussi un objet {"0":..,"2":..}.
+   */
   function sortNews(list) {
-    return (Array.isArray(list) ? list : [])
+    const items = Array.isArray(list) ? list : list && typeof list === "object" ? Object.values(list) : [];
+    return items
       .filter((item) => item && typeof item === "object" && (item.title || item.content))
+      .reverse()
       .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || dayKey(b) - dayKey(a));
   }
 

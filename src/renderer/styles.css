@@ -748,6 +748,11 @@ progress {
   overflow: hidden;
 }
 
+.news-content.is-folded.has-more {
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+
 .news-content ul,
 .news-content ol {
   margin: 4px 0 10px;

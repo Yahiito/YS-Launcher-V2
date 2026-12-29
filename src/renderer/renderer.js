@@ -650,19 +650,25 @@ function renderAdminRequests() {
 }
 
 /* Les nouvelles de l'instance choisie (si le joueur peut la voir), puis les globales a part. */
+let newsShown = null; // ce qui est affiche : pas de reconstruction inutile (un texte deplie reste deplie)
+
 function renderNews() {
-  els.newsList.innerHTML = "";
   const instance = selectedInstance();
   const own = instance && canSeeInstance(instance) && Object.prototype.hasOwnProperty.call(state.instanceNews, instance.name)
     ? window.ysNews.sortNews(state.instanceNews[instance.name]) : [];
   const global = window.ysNews.sortNews(state.news);
+  const signature = JSON.stringify([instance?.name || null, own, global]);
+  if (signature === newsShown) return;
+  newsShown = signature;
+  els.newsList.innerHTML = "";
+  els.newsList.scrollTop = 0;
   if (!own.length && !global.length) {
     els.newsList.innerHTML = `<p class="message">Pas de nouvelle pour le moment.</p>`;
     return;
   }
   for (const item of own) els.newsList.appendChild(newsBlock(item));
   if (global.length) {
-    if (own.length) els.newsList.insertAdjacentHTML("beforeend", `<h3 class="news-section">Pour tous les serveurs</h3>`);
+    els.newsList.insertAdjacentHTML("beforeend", `<h3 class="news-section">Pour tous les serveurs</h3>`);
     for (const item of global) els.newsList.appendChild(newsBlock(item));
   }
   // « Lire la suite » seulement pour les textes plus hauts que leur place.
@@ -685,7 +691,9 @@ function newsBlock(item) {
 
 function measureNews() {
   for (const content of els.newsList.querySelectorAll(".news-content.is-folded")) {
-    content.nextElementSibling.classList.toggle("hidden", content.scrollHeight <= content.clientHeight + 4);
+    const more = content.scrollHeight > content.clientHeight + 4;
+    content.classList.toggle("has-more", more);
+    content.nextElementSibling.classList.toggle("hidden", !more);
   }
 }
 
