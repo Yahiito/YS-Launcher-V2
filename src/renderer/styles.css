@@ -1292,7 +1292,7 @@ progress {
   font-size: 13px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 860px) {
   .home-grid {
     grid-template-columns: 1fr;
   }
@@ -1566,3 +1566,10 @@ progress {
 #game-folders input { flex: none; width: auto; min-width: 0; }
 .publish-row input { flex: 1; min-width: 160px; }
 .publish-row input[type="number"] { flex: 0 0 110px; min-width: 0; }
+
+/* Fenetre etroite : le choix de l'instance garde toute la largeur, Jouer passe dessous. */
+@media (max-width: 1100px) {
+  .hero-actions {
+    grid-template-columns: 1fr;
+  }
+}

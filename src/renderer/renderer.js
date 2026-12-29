@@ -665,17 +665,17 @@ function fillNews(list, key, items) {
 
 /*
  * Deux blocs separes : les nouvelles globales a droite, celles de l'instance choisie (si le joueur peut la voir)
- * sous les mods optionnels. Un bloc sans nouvelle est cache.
+ * sous les mods optionnels. Le bloc de l'instance est cache s'il est vide ; celui de droite reste en place.
  */
 function renderNews() {
   const instance = selectedInstance();
   const own = instance && canSeeInstance(instance) && Object.prototype.hasOwnProperty.call(state.instanceNews, instance.name)
     ? window.ysNews.sortNews(state.instanceNews[instance.name]) : [];
   const global = window.ysNews.sortNews(state.news, { appended: true });
-  document.getElementById("news-panel").classList.toggle("hidden", !global.length);
   document.getElementById("instance-news").classList.toggle("hidden", !own.length);
   document.getElementById("instance-news-title").textContent = own.length ? `📰 Nouvelles de ${instance.name}` : "";
   fillNews(els.newsList, null, global);
+  if (!global.length) els.newsList.innerHTML = `<p class="message">Pas de nouvelle pour le moment.</p>`;
   fillNews(document.getElementById("instance-news-list"), instance?.name || null, own);
   // « Lire la suite » seulement pour les textes plus hauts que leur place.
   requestAnimationFrame(measureNews);
