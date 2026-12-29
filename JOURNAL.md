@@ -52,3 +52,8 @@
 
 ## Version 1.0.37 publiée (confirmée par Yahiito)
 - Serveur de jeu : connexion et dossier par instance, envoi du dossier parent. Publiée sans essai sur le vrai serveur BoxToPlay.
+
+## 2026-12-29 — Nouvelles par instance (non publié)
+- Accueil : nouvelles de l’instance choisie (launcher/news-launcher/news-instances.json : { instance: [ {title, content, author, publish_date m-d-Y, date, pinned} ] }), épinglées en haut, puis les globales à part. Fichier absent : rien de signalé.
+- HTML des nouvelles reconstruit par liste blanche (src/renderer/news.js), liens http(s) ouverts dans le navigateur.
+- Testé avec un faux site local seulement ; le format réel du site n’a pas été vérifié.

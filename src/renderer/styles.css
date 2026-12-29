@@ -706,6 +706,9 @@ progress {
 .news-list {
   display: grid;
   gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+  align-content: start;
 }
 
 .news-item {
@@ -737,6 +740,48 @@ progress {
 .news-content {
   color: #c6cde0;
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.news-content.is-folded {
+  max-height: 150px;
+  overflow: hidden;
+}
+
+.news-content ul,
+.news-content ol {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+}
+
+.news-content a {
+  color: var(--accent);
+}
+
+.news-item.is-pinned {
+  border-color: var(--accent);
+}
+
+.news-pin {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.news-head {
+  flex-wrap: wrap;
+}
+
+.news-section {
+  margin: 6px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.news-more {
+  justify-self: start;
 }
 
 /* ---------- Tete de skin (meme decoupe que le site : visage 8x8 + chapeau) ---------- */

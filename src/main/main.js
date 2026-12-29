@@ -72,6 +72,7 @@ let discordGame = null; // { name, version, loader, background, startedAt }
 let lastRemoteState = {
   config: null,
   news: [],
+  instanceNews: {},
   instances: [],
   warnings: []
 };
@@ -285,11 +286,13 @@ async function loadRemoteState() {
   const configUrl = `${launcherBaseUrl}/launcher/config-launcher/config.json`;
   const newsUrl = `${launcherBaseUrl}/launcher/news-launcher/news.json`;
   const instancesUrl = `${launcherBaseUrl}/files`;
-  const [config, news, instancesResult] = await Promise.all([
+  const [config, news, instanceNews, instancesResult] = await Promise.all([
     fetchJson(configUrl).catch(() => {
       throw new Error(SERVER_ERROR);
     }),
     fetchJson(newsUrl).catch(() => []),
+    // Nouvelles par instance : fichier absent ou illisible = aucune, sans message.
+    fetchJson(`${launcherBaseUrl}/launcher/news-launcher/news-instances.json`).catch(() => ({})),
     fetchJson(instancesUrl).catch((error) => {
       return getFallbackInstances(error.message);
     })
@@ -309,6 +312,7 @@ async function loadRemoteState() {
   lastRemoteState = {
     config,
     news: Array.isArray(news) ? news : [],
+    instanceNews: instanceNews && typeof instanceNews === "object" && !Array.isArray(instanceNews) ? instanceNews : {},
     instances,
     warnings: fallbackWarnings
   };

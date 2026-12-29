@@ -1,6 +1,7 @@
 const state = {
   config: null,
   news: [],
+  instanceNews: {},
   instances: [],
   accounts: [],
   selectedAccountId: null,
@@ -223,6 +224,7 @@ function renderInstances() {
 
   els.play.disabled = !state.selectedInstance;
   applyInstanceBackground();
+  renderNews();
 }
 
 function instanceVersion(instance) {
@@ -647,23 +649,63 @@ function renderAdminRequests() {
   }
 }
 
+/* Les nouvelles de l'instance choisie (si le joueur peut la voir), puis les globales a part. */
 function renderNews() {
   els.newsList.innerHTML = "";
-  if (!state.news.length) {
+  const instance = selectedInstance();
+  const own = instance && canSeeInstance(instance) && Object.prototype.hasOwnProperty.call(state.instanceNews, instance.name)
+    ? window.ysNews.sortNews(state.instanceNews[instance.name]) : [];
+  const global = window.ysNews.sortNews(state.news);
+  if (!own.length && !global.length) {
     els.newsList.innerHTML = `<p class="message">Pas de nouvelle pour le moment.</p>`;
     return;
   }
-
-  for (const item of state.news) {
-    const block = document.createElement("article");
-    block.className = "news-item";
-    const meta = [item.publish_date, item.author].filter(Boolean).map(String).join(" · ");
-    block.innerHTML = `
-      <div class="news-head"><strong>${escapeHtml(item.title || "Nouvelle")}</strong><small>${escapeHtml(meta)}</small></div>
-      <div class="news-content">${item.content || ""}</div>
-    `;
-    els.newsList.appendChild(block);
+  for (const item of own) els.newsList.appendChild(newsBlock(item));
+  if (global.length) {
+    if (own.length) els.newsList.insertAdjacentHTML("beforeend", `<h3 class="news-section">Pour tous les serveurs</h3>`);
+    for (const item of global) els.newsList.appendChild(newsBlock(item));
   }
+  // « Lire la suite » seulement pour les textes plus hauts que leur place.
+  requestAnimationFrame(measureNews);
+}
+
+function newsBlock(item) {
+  const pinned = window.ysNews.isPinned(item);
+  const block = document.createElement("article");
+  block.className = `news-item${pinned ? " is-pinned" : ""}`;
+  const meta = [window.ysNews.frenchDate(item), item.author].filter(Boolean).map(String).join(" · ");
+  block.innerHTML = `
+    ${pinned ? `<span class="news-pin">📌 Épinglé</span>` : ""}
+    <div class="news-head"><strong>${escapeHtml(item.title || "Nouvelle")}</strong><small>${escapeHtml(meta)}</small></div>
+    <div class="news-content is-folded">${window.ysNews.cleanHtml(item.content)}</div>
+    <button type="button" class="link-button news-more hidden">Lire la suite</button>
+  `;
+  return block;
+}
+
+function measureNews() {
+  for (const content of els.newsList.querySelectorAll(".news-content.is-folded")) {
+    content.nextElementSibling.classList.toggle("hidden", content.scrollHeight <= content.clientHeight + 4);
+  }
+}
+
+function setupNews() {
+  els.newsList.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (link) {
+      event.preventDefault(); // jamais dans la fenetre du launcher
+      const href = link.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(href)) window.ys.openExternal(href);
+      return;
+    }
+    const more = event.target.closest(".news-more");
+    if (more) more.textContent = more.previousElementSibling.classList.toggle("is-folded") ? "Lire la suite" : "Réduire";
+  });
+  els.newsList.addEventListener("auxclick", (event) => {
+    if (event.target.closest("a")) event.preventDefault();
+  });
+  // L'accueil peut etre masque au premier rendu : on remesure quand il s'affiche.
+  new ResizeObserver(measureNews).observe(els.newsList);
 }
 
 let settingsDirty = false;
@@ -834,7 +876,6 @@ function renderAll(options = {}) {
   renderInstances();
   renderInstanceDirectory();
   renderAdminRequests();
-  renderNews();
   if (refreshSettings && !settingsDirty) renderSettings();
   renderAccounts();
   renderFriends();
@@ -1380,6 +1421,7 @@ function bindEvents() {
   });
 
   setupPublish();
+  setupNews();
 
   document.querySelectorAll(".nav").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1477,6 +1519,7 @@ function bindEvents() {
     await window.ys.selectInstance(state.selectedInstance);
     renderInstanceDirectory();
     renderFriends();
+    renderNews();
     applyInstanceBackground();
     refreshServerStatus();
   });

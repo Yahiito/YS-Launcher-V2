@@ -49,6 +49,8 @@ Connecte-toi avec ton compte du site. Tu n'en as pas ? Crée-le directement depu
 
 Le launcher ne vérifie que les fichiers du pack (mods, etc.) : tes options, tes mondes, tes captures d’écran et tes réglages personnels ne sont pas touchés.
 
+L’accueil affiche les **nouvelles** de l’instance choisie (les messages épinglés en haut), puis celles qui concernent tous les serveurs. « Lire la suite » déplie un texte long.
+
 La fenêtre du jeu s'appelle « La Papeterie - nom de l'instance ». Pendant le lancement, le launcher est verrouillé pour éviter les erreurs.
 
 ## Amis et skin
