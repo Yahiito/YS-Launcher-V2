@@ -650,27 +650,33 @@ function renderAdminRequests() {
 }
 
 /* Les nouvelles de l'instance choisie (si le joueur peut la voir), puis les globales a part. */
-let newsShown = null; // ce qui est affiche : pas de reconstruction inutile (un texte deplie reste deplie)
+const newsShown = new Map(); // liste -> ce qui y est affiche : un texte deplie reste deplie
+const newsLists = () => [els.newsList, document.getElementById("instance-news-list")];
 
+/* Ne reconstruit la liste que si son contenu change. */
+function fillNews(list, key, items) {
+  const signature = JSON.stringify([key, items]);
+  if (newsShown.get(list) === signature) return;
+  newsShown.set(list, signature);
+  list.innerHTML = "";
+  list.scrollTop = 0;
+  for (const item of items) list.appendChild(newsBlock(item));
+}
+
+/*
+ * Deux blocs separes : les nouvelles globales a droite, celles de l'instance choisie (si le joueur peut la voir)
+ * sous les mods optionnels. Un bloc sans nouvelle est cache.
+ */
 function renderNews() {
   const instance = selectedInstance();
   const own = instance && canSeeInstance(instance) && Object.prototype.hasOwnProperty.call(state.instanceNews, instance.name)
     ? window.ysNews.sortNews(state.instanceNews[instance.name]) : [];
-  const global = window.ysNews.sortNews(state.news);
-  const signature = JSON.stringify([instance?.name || null, own, global]);
-  if (signature === newsShown) return;
-  newsShown = signature;
-  els.newsList.innerHTML = "";
-  els.newsList.scrollTop = 0;
-  if (!own.length && !global.length) {
-    els.newsList.innerHTML = `<p class="message">Pas de nouvelle pour le moment.</p>`;
-    return;
-  }
-  for (const item of own) els.newsList.appendChild(newsBlock(item));
-  if (global.length) {
-    els.newsList.insertAdjacentHTML("beforeend", `<h3 class="news-section">Pour tous les serveurs</h3>`);
-    for (const item of global) els.newsList.appendChild(newsBlock(item));
-  }
+  const global = window.ysNews.sortNews(state.news, { appended: true });
+  document.getElementById("news-panel").classList.toggle("hidden", !global.length);
+  document.getElementById("instance-news").classList.toggle("hidden", !own.length);
+  document.getElementById("instance-news-title").textContent = own.length ? `📰 Nouvelles de ${instance.name}` : "";
+  fillNews(els.newsList, null, global);
+  fillNews(document.getElementById("instance-news-list"), instance?.name || null, own);
   // « Lire la suite » seulement pour les textes plus hauts que leur place.
   requestAnimationFrame(measureNews);
 }
@@ -690,7 +696,7 @@ function newsBlock(item) {
 }
 
 function measureNews() {
-  for (const content of els.newsList.querySelectorAll(".news-content.is-folded")) {
+  for (const content of document.querySelectorAll(".news-list .news-content.is-folded")) {
     const more = content.scrollHeight > content.clientHeight + 4;
     content.classList.toggle("has-more", more);
     content.nextElementSibling.classList.toggle("hidden", !more);
@@ -698,22 +704,24 @@ function measureNews() {
 }
 
 function setupNews() {
-  els.newsList.addEventListener("click", (event) => {
-    const link = event.target.closest("a");
-    if (link) {
-      event.preventDefault(); // jamais dans la fenetre du launcher
-      const href = link.getAttribute("href") || "";
-      if (/^https?:\/\//i.test(href)) window.ys.openExternal(href);
-      return;
-    }
-    const more = event.target.closest(".news-more");
-    if (more) more.textContent = more.previousElementSibling.classList.toggle("is-folded") ? "Lire la suite" : "Réduire";
-  });
-  els.newsList.addEventListener("auxclick", (event) => {
-    if (event.target.closest("a")) event.preventDefault();
-  });
-  // L'accueil peut etre masque au premier rendu : on remesure quand il s'affiche.
-  new ResizeObserver(measureNews).observe(els.newsList);
+  for (const list of newsLists()) {
+    list.addEventListener("click", (event) => {
+      const link = event.target.closest("a");
+      if (link) {
+        event.preventDefault(); // jamais dans la fenetre du launcher
+        const href = link.getAttribute("href") || "";
+        if (/^https?:\/\//i.test(href)) window.ys.openExternal(href);
+        return;
+      }
+      const more = event.target.closest(".news-more");
+      if (more) more.textContent = more.previousElementSibling.classList.toggle("is-folded") ? "Lire la suite" : "Réduire";
+    });
+    list.addEventListener("auxclick", (event) => {
+      if (event.target.closest("a")) event.preventDefault();
+    });
+    // L'accueil peut etre masque au premier rendu : on remesure quand il s'affiche.
+    new ResizeObserver(measureNews).observe(list);
+  }
 }
 
 let settingsDirty = false;

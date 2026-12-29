@@ -35,10 +35,12 @@ test("dates en francais, epinglees en haut puis de la plus recente a la plus anc
     { title: "vieille", publish_date: "01-05-2026" }, { title: "a", date: "2026-12-28" }, null, { title: "sans date" },
     { title: "b", publish_date: "12-28-2026" }, { title: "pin", date: "2026-01-01", pinned: true }, { title: "neuve", date: "2027-01-02" }
   ]);
-  assert.deepStrictEqual(sorted.map((n) => n.title), ["pin", "neuve", "b", "a", "vieille", "sans date"]);
+  assert.deepStrictEqual(sorted.map((n) => n.title), ["pin", "neuve", "a", "b", "vieille", "sans date"]);
   assert.deepStrictEqual(sortNews("pas une liste"), []);
-  // meme jour : la derniere publiee (fin du fichier) juste sous l'epinglee
+  // meme jour : ordre du fichier pour une instance ; inverse pour news.json (ajout a la fin)
   const day = (title, extra) => ({ title, publish_date: "12-29-2026", ...extra });
-  assert.deepStrictEqual(sortNews([day("pin", { pinned: true }), day("1"), day("2"), day("3")]).map((n) => n.title), ["pin", "3", "2", "1"]);
-  assert.deepStrictEqual(sortNews({ 0: day("1"), 2: day("2") }).map((n) => n.title), ["2", "1"]);
+  const file = [day("pin", { pinned: true }), day("1"), day("2"), day("3")];
+  assert.deepStrictEqual(sortNews(file).map((n) => n.title), ["pin", "1", "2", "3"]);
+  assert.deepStrictEqual(sortNews(file, { appended: true }).map((n) => n.title), ["pin", "3", "2", "1"]);
+  assert.deepStrictEqual(sortNews({ 0: day("1"), 2: day("2") }).map((n) => n.title), ["1", "2"]);
 });

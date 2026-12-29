@@ -78,15 +78,15 @@
   };
 
   /*
-   * Epinglees d'abord, puis de la plus recente a la plus ancienne. Le site ajoute chaque nouvelle a la fin du
-   * fichier : a date egale, la derniere du fichier passe donc devant. Accepte aussi un objet {"0":..,"2":..}.
+   * Epinglees d'abord, puis de la plus recente a la plus ancienne. A date egale : l'ordre du fichier (celui des
+   * nouvelles d'instance va de la plus recente a la plus ancienne), ou l'inverse avec `appended` (news.json, ou le
+   * site ajoute a la fin). Accepte aussi un objet {"0":..,"2":..}.
    */
-  function sortNews(list) {
+  function sortNews(list, { appended = false } = {}) {
     const items = Array.isArray(list) ? list : list && typeof list === "object" ? Object.values(list) : [];
-    return items
-      .filter((item) => item && typeof item === "object" && (item.title || item.content))
-      .reverse()
-      .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || dayKey(b) - dayKey(a));
+    const kept = items.filter((item) => item && typeof item === "object" && (item.title || item.content));
+    if (appended) kept.reverse();
+    return kept.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || dayKey(b) - dayKey(a));
   }
 
   const api = { cleanHtml, frenchDate, sortNews, isPinned };
