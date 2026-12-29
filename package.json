@@ -1,7 +1,7 @@
 {
   "name": "ys-launcher-v2",
   "productName": "La Papeterie Launcher",
-  "version": "1.0.37",
+  "version": "1.0.38",
   "description": "Launcher Minecraft de La Papeterie",
   "main": "src/main/main.js",
   "author": {
@@ -27,8 +27,14 @@
     "webBaseUrl": "https://lapepterie.com/Minecraft",
     "launcherBaseUrl": "https://lapepterie.com/Minecraft/YS-Launcher",
     "siteBases": [
-      { "web": "https://la-papeterie.fr/Minecraft", "launcher": "https://la-papeterie.fr/Minecraft/YS-Launcher" },
-      { "web": "https://lapepterie.com/Minecraft", "launcher": "https://lapepterie.com/Minecraft/YS-Launcher" }
+      {
+        "web": "https://la-papeterie.fr/Minecraft",
+        "launcher": "https://la-papeterie.fr/Minecraft/YS-Launcher"
+      },
+      {
+        "web": "https://lapepterie.com/Minecraft",
+        "launcher": "https://lapepterie.com/Minecraft/YS-Launcher"
+      }
     ],
     "discordClientId": "1573745577143836772"
   },

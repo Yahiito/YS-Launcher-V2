@@ -57,3 +57,7 @@
 - Accueil : nouvelles de l’instance choisie (launcher/news-launcher/news-instances.json : { instance: [ {title, content, author, publish_date m-d-Y, date, pinned} ] }), épinglées en haut, dans un bloc à part sous les mods optionnels ; les globales restent à droite. Un bloc vide est caché. À date égale : ordre du fichier des instances (récente en premier). Fichier absent : rien de signalé.
 - HTML des nouvelles reconstruit par liste blanche (src/renderer/news.js), liens http(s) ouverts dans le navigateur.
 - Testé avec un faux site local seulement ; le format réel du site n’a pas été vérifié.
+
+## Version 1.0.38 publiée (Yahiito : « Fais toi tout », publiée depuis la session La Papeterie)
+- Nouvelles par instance sous les mods optionnels, dates en français, HTML nettoyé.
+- Le vrai news-instances.json est en ligne avec 5 nouvelles pour Minecolonie. Il a été déposé à la main : la page « Publier une news » du site ne gère encore que les nouvelles globales (branche news-instances du site, non testée, non mise en ligne).
